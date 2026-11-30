@@ -1,0 +1,46 @@
+import type { Metadata } from "next";
+
+import { CampaignForm } from "@/components/campaign-form";
+import { Card, ErrorAlert, Forbidden, PageHeader } from "@/components/ui";
+import { toErrorInfo } from "@/lib/api-error";
+import { initialFormState } from "@/lib/form-state";
+import type { CampaignSummary } from "@/lib/marketing";
+import { canWriteMarketing } from "@/lib/permissions";
+import { apiFetch, getMe } from "@/lib/server/api";
+
+import { createCampaign } from "../../actions";
+
+export const metadata: Metadata = { title: "New campaign" };
+
+export default async function NewCampaignPage() {
+  const me = await getMe();
+  if (!canWriteMarketing(me)) return <Forbidden />;
+  let summary: CampaignSummary;
+  try {
+    summary = await apiFetch<CampaignSummary>("/marketing/summary");
+  } catch (error) {
+    return (
+      <ErrorAlert
+        title="The form could not be loaded"
+        error={toErrorInfo(error)}
+      />
+    );
+  }
+  return (
+    <>
+      <PageHeader
+        title="New campaign"
+        description="A new campaign starts as a draft. Schedule or start it when it is ready."
+      />
+      <Card className="max-w-3xl p-6">
+        <CampaignForm
+          action={createCampaign}
+          initialState={initialFormState}
+          channels={summary.channels}
+          cancelHref="/marketing/campaigns"
+          submitLabel="Create draft"
+        />
+      </Card>
+    </>
+  );
+}

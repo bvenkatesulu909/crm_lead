@@ -1,0 +1,147 @@
+"use server";
+
+import { redirect } from "next/navigation";
+
+import { toErrorInfo } from "@/lib/api-error";
+import type { DialogState } from "@/lib/dialog-state";
+import type { FormState } from "@/lib/form-state";
+import {
+  CAMPAIGN_STATUSES,
+  type Campaign,
+  type CampaignStatus,
+} from "@/lib/marketing";
+import { apiFetch } from "@/lib/server/api";
+import { campaignErrors, campaignSchema } from "@/lib/validation/marketing";
+
+/**
+ * Campaign Server Actions. IDs, versions and statuses from the browser are untrusted: the API
+ * checks access, the version, who may archive and which status moves are legal. They send only
+ * the documented fields - never an organisation, a creator or an archive time.
+ */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const campaignPath = (id: string) => {
+  if (!UUID.test(id)) throw new Error("invalid campaign id");
+  return `/marketing/campaigns/${id}`;
+};
+const version = (v: number) => {
+  if (!Number.isInteger(v) || v < 1) throw new Error("invalid version");
+  return v;
+};
+const FIELDS = [
+  "name",
+  "description",
+  "channel",
+  "start_date",
+  "end_date",
+] as const;
+
+function read(formData: FormData) {
+  return Object.fromEntries(
+    FIELDS.map((f) => [f, String(formData.get(f) ?? "")]),
+  ) as Record<(typeof FIELDS)[number], string>;
+}
+
+export async function createCampaign(
+  previous: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const values = read(formData);
+  const attempt = previous.attempt + 1;
+  const parsed = campaignSchema.safeParse(values);
+  if (!parsed.success)
+    return {
+      attempt,
+      values,
+      fieldErrors: campaignErrors(parsed.error),
+      error: null,
+    };
+  let campaign: Campaign;
+  try {
+    campaign = await apiFetch<Campaign>("/marketing/campaigns", {
+      method: "POST",
+      body: JSON.stringify(parsed.data),
+    });
+  } catch (error) {
+    const info = toErrorInfo(error);
+    return { attempt, values, fieldErrors: info.fieldErrors, error: info };
+  }
+  redirect(`/marketing/campaigns/${campaign.id}?done=created`);
+}
+
+export async function updateCampaign(
+  campaignId: string,
+  currentVersion: number,
+  previous: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const path = campaignPath(campaignId);
+  const checkedVersion = version(currentVersion); // before the request, so a bad value fails loudly
+  const values = read(formData);
+  const attempt = previous.attempt + 1;
+  const parsed = campaignSchema.safeParse(values);
+  if (!parsed.success)
+    return {
+      attempt,
+      values,
+      fieldErrors: campaignErrors(parsed.error),
+      error: null,
+    };
+  // An emptied optional field means "clear it"; the API only clears these three.
+  const clear = (["description", "start_date", "end_date"] as const).filter(
+    (f) => parsed.data[f] === null,
+  );
+  try {
+    await apiFetch(path, {
+      method: "PATCH",
+      body: JSON.stringify({
+        version: checkedVersion,
+        name: parsed.data.name,
+        channel: parsed.data.channel,
+        description: parsed.data.description ?? undefined,
+        start_date: parsed.data.start_date ?? undefined,
+        end_date: parsed.data.end_date ?? undefined,
+        clear,
+      }),
+    });
+  } catch (error) {
+    const info = toErrorInfo(error);
+    return { attempt, values, fieldErrors: info.fieldErrors, error: info };
+  }
+  redirect(`${path}?done=updated`);
+}
+
+const DONE: Record<CampaignStatus, string> = {
+  draft: "draft",
+  scheduled: "scheduled",
+  active: "started",
+  paused: "paused",
+  completed: "completed",
+  archived: "archived",
+};
+
+/** One status step (schedule, start, pause, complete, archive, restore). */
+export async function campaignStep(
+  campaignId: string,
+  currentVersion: number,
+  target: CampaignStatus,
+  previous: DialogState,
+): Promise<DialogState> {
+  const path = campaignPath(campaignId);
+  if (!(CAMPAIGN_STATUSES as readonly string[]).includes(target))
+    throw new Error("invalid status");
+  const checkedVersion = version(currentVersion);
+  const attempt = previous.attempt + 1;
+  try {
+    await apiFetch<Campaign>(`${path}/status`, {
+      method: "POST",
+      body: JSON.stringify({
+        version: checkedVersion,
+        status: target,
+      }),
+    });
+  } catch (error) {
+    const info = toErrorInfo(error);
+    return { attempt, fieldErrors: info.fieldErrors, error: info };
+  }
+  redirect(`${path}?done=${DONE[target]}`);
+}

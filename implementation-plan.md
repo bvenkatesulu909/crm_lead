@@ -408,6 +408,9 @@ Accepted 2026-10-30 with the recommended answers to the five questions in ADR 00
   second template system; bulk sending requires `email_consent = granted`.
 - Unsubscribed contacts are never emailed (tested).
 - Definition of Done checklist complete.
+- **Sprint 1 done (2026-11-30):** the campaigns foundation (table, API, screens, role rules; email channel only,
+  nothing is sent) - see [docs/marketing.md](docs/marketing.md). Still open: segments, template use, sends through
+  the worker, consent/unsubscribe tracking, other channels.
 
 ## Phase 17 — Workflow Automation (Module 14)  *(ADR 0006. done 2026-10-19 — 17a domain events, notifications, reminder e-mails; 17b automation rules with run log and loop limits; see docs/workflows.md; webhooks moved to Phase 19)*
 

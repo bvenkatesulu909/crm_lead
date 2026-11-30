@@ -41,6 +41,7 @@ test("a sales agent creates a lead and finds it in the list", async ({
     "Accounts",
     "Contacts",
     "Pipeline",
+    "Marketing",
     "Quotes",
     "Contracts",
     "Tasks",
@@ -57,11 +58,9 @@ test("a sales agent creates a lead and finds it in the list", async ({
 
   // The blue sidebar also lists every other CRM module, with its status.
   const allModules = page.getByRole("navigation", { name: "All CRM modules" });
-  await expect(allModules).toContainText("Marketing");
   await expect(allModules).toContainText("Administration");
-  await expect(
-    allModules.getByLabel("Marketing: Planned · phase 16"),
-  ).toBeVisible();
+  // Marketing is in the menu for this role, so it is not repeated in this list.
+  await expect(allModules).not.toContainText("Marketing");
 
   // Module overview: only working modules are links.
   const modules = page.getByRole("region", { name: "CRM modules" });
@@ -80,6 +79,7 @@ test("a sales agent creates a lead and finds it in the list", async ({
     /Customer Support/,
     /Documents/,
     /Communication Center/,
+    /Marketing/,
     /Workflow & Notifications/,
     /Reports/,
     /AI Assistant/,

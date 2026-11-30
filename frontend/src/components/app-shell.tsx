@@ -41,6 +41,9 @@ const icons: Record<NavItem["icon"], ReactNode> = {
   ),
   automation: <path d="M13 2 4 14h7l-1 8 9-12h-7z" />,
   approvals: <path d="M9 12l2 2 4-4M12 3l8 3v6c0 4.5-3.2 8.3-8 9-4.8-.7-8-4.5-8-9V6z" />,
+  marketing: (
+    <path d="M3 11v2a1 1 0 0 0 1 1h3l6 4V6L7 10H4a1 1 0 0 0-1 1zM17 8a5 5 0 0 1 0 8" />
+  ),
   reports: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
   organisations: (
     <path d="M3 21h18M5 21V5l7-3 7 3v16M9 9h1M14 9h1M9 13h1M14 13h1M10 21v-4h4v4" />

@@ -4,6 +4,7 @@ fields: the organisation, the creator and the archive time are never taken from 
 
 import uuid
 from datetime import date, datetime
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -73,3 +74,65 @@ class CampaignSummary(BaseModel):
     total: int
     by_status: dict[str, int]
     channels: list[ChannelRead]
+
+
+class SegmentCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=200)
+    description: str | None = Field(default=None, max_length=5000)
+    # Checked by the rules: only the documented condition keys are accepted.
+    conditions: dict[str, Any] = Field(default_factory=dict)
+
+
+class SegmentUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    version: int = Field(ge=1)
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    description: str | None = Field(default=None, max_length=5000)
+    clear_description: bool = False
+    conditions: dict[str, Any] | None = None
+
+
+class SegmentArchive(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    version: int = Field(ge=1)
+
+
+class SegmentPreviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    conditions: dict[str, Any] = Field(default_factory=dict)
+
+
+class AudienceCounts(BaseModel):
+    """Numbers only, counted over the contacts the person may read."""
+
+    matching: int
+    reachable: int
+    no_email: int
+    consent_unknown: int
+    consent_withdrawn: int
+
+
+class SegmentRead(BaseModel):
+    id: uuid.UUID
+    name: str
+    description: str | None
+    conditions: dict[str, Any]
+    summary: list[str]
+    created_by: uuid.UUID
+    archived_at: datetime | None
+    version: int
+    created_at: datetime
+    updated_at: datetime
+    audience: AudienceCounts | None = None
+
+
+class SegmentPage(BaseModel):
+    items: list[SegmentRead]
+    total: int
+    limit: int
+    offset: int

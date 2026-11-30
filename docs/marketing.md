@@ -94,8 +94,37 @@ as plain text. After a refused save the form keeps what was typed.
 - `frontend/e2e/marketing.spec.ts` - a manager runs a campaign from draft to completed, an agent sees only the
   active one, an administrator archives it; support staff and another organisation see nothing (3).
 
+## Sprint 2: audience segments (backend, 2026-12-01)
+
+A **segment** is a saved audience: a named set of conditions over **contacts**. It is the list a later
+campaign will be sent to. Nothing is sent in this sprint.
+
+**Conditions** are a fixed list (no free query language, so a segment cannot reach a field it should
+not): `preferred_languages` (up to 5 two-letter codes), `owner_id`, `primary_only`, `has_account`. Anything
+else - including `email_consent` or `tenant_id` - is refused with 422.
+
+**The consent rule is not a condition.** Everyone a segment reaches has an e-mail address and a *granted*
+e-mail consent. No setting can switch that off. The counts say why the others are left out, once each and in
+this order: `no_email`, then `consent_unknown`, then `consent_withdrawn`. `matching` = `reachable` + those three.
+
+**Who may use it.** Sales managers and administrators (`marketing:write`) create, change, preview and archive
+segments. Sales agents, support staff and customers get 403 everywhere. Counts are made *as the person asking*
+through `contacts.api.audience_counts`, which applies the contact list's own read rule, so they only include
+contacts that person may read, and they are numbers only (no names or addresses leave the contacts module).
+A segment is archived, never deleted (the application role has no DELETE privilege, migration 0089).
+
+API under `/api/v1/marketing/segments`: `GET` (list, no counts per row), `POST /preview` (count unsaved
+conditions), `POST` (save), `GET /{id}` (with counts), `PATCH /{id}` (version check; `clear_description`),
+`POST /{id}/archive`. Audit: `segment.created`, `segment.updated` (field names; the description text is not
+copied), `segment.archived`.
+
+Tests (run 2026-12-01, private database `crm_mk_test`): `tests/test_segment_rules.py` (15, pure) and
+`tests/db/test_segments_api.py` (47: happy paths, every condition, the reasons for not being reachable, validation,
+server-controlled fields, version conflicts, roles incl. a direct service-level check, tenant isolation, made-up ids,
+audit). Screens for segments are the next step.
+
 ## Not in Sprint 1
 
-Sending anything, segments and audiences, templates (they will come from the Communication Center, ADR 0012),
+Sending anything, templates (they will come from the Communication Center, ADR 0012),
 consent and unsubscribe handling (contacts already store `email_consent`), SMS / WhatsApp / social channels, SAP,
 campaign results and reports, AI features.

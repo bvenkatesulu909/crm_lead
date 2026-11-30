@@ -39,6 +39,7 @@ from app.modules.knowledge.router import router as knowledge_router
 from app.modules.lead_agent.router import router as lead_agent_router
 from app.modules.leads.router import router as leads_router
 from app.modules.marketing.router import router as marketing_router
+from app.modules.marketing.segment_router import router as marketing_segment_router
 from app.modules.notifications.router import router as notifications_router
 from app.modules.orders.router import portal_router as portal_orders_router
 from app.modules.orders.router import router as orders_router
@@ -101,6 +102,7 @@ api_router.include_router(qualifier_router)
 api_router.include_router(custom_agents_router)
 api_router.include_router(saved_filters_router)
 api_router.include_router(marketing_router)
+api_router.include_router(marketing_segment_router)
 api_router.include_router(research_batches_router)
 api_router.include_router(lead_agent_router)
 api_router.include_router(deal_desk_router)

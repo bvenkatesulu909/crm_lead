@@ -3,6 +3,7 @@ archived instead (the application role has no DELETE privilege, see migration 00
 
 import uuid
 from datetime import date, datetime
+from typing import Any
 
 from sqlalchemy import (
     CheckConstraint,
@@ -16,6 +17,7 @@ from sqlalchemy import (
     func,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.models import (
@@ -25,7 +27,7 @@ from app.core.models import (
     UUIDPrimaryKeyMixin,
     VersionedMixin,
 )
-from app.modules.marketing import rules
+from app.modules.marketing import rules, segment_rules
 
 
 class Campaign(UUIDPrimaryKeyMixin, TenantOwnedMixin, TimestampMixin, VersionedMixin, Base):
@@ -70,5 +72,41 @@ class Campaign(UUIDPrimaryKeyMixin, TenantOwnedMixin, TimestampMixin, VersionedM
     status: Mapped[str] = mapped_column(String(20), default="draft", server_default="draft")
     start_date: Mapped[date | None] = mapped_column(Date, default=None)
     end_date: Mapped[date | None] = mapped_column(Date, default=None)
+    created_by: Mapped[uuid.UUID] = mapped_column(Uuid)
+    archived_at: Mapped[datetime | None] = mapped_column(default=None)
+
+
+class Segment(UUIDPrimaryKeyMixin, TenantOwnedMixin, TimestampMixin, VersionedMixin, Base):
+    """A saved audience: conditions over contacts (Marketing Sprint 2). Who can actually be written
+    to (an address and a granted consent) is a rule of the counting query, not a stored condition.
+    Archived, never deleted: later campaigns will point at it."""
+
+    __tablename__ = "segments"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "id"),
+        ForeignKeyConstraint(
+            ["tenant_id", "created_by"], ["users.tenant_id", "users.id"], ondelete="RESTRICT"
+        ),
+        CheckConstraint(
+            f"char_length(name) BETWEEN 1 AND {segment_rules.NAME_MAX}", name="name_length"
+        ),
+        CheckConstraint(
+            f"description IS NULL OR char_length(description) <= {rules.DESCRIPTION_MAX}",
+            name="description_length",
+        ),
+        CheckConstraint("jsonb_typeof(conditions) = 'object'", name="conditions_object"),
+        Index(
+            "uq_segments_tenant_name_live",
+            "tenant_id",
+            func.lower(text("name")),
+            unique=True,
+            postgresql_where=text("archived_at IS NULL"),
+        ),
+        Index("ix_segments_tenant_id_created_at", "tenant_id", text("created_at DESC")),
+    )
+
+    name: Mapped[str] = mapped_column(String(segment_rules.NAME_MAX))
+    description: Mapped[str | None] = mapped_column(Text, default=None)
+    conditions: Mapped[dict[str, Any]] = mapped_column(JSONB)
     created_by: Mapped[uuid.UUID] = mapped_column(Uuid)
     archived_at: Mapped[datetime | None] = mapped_column(default=None)

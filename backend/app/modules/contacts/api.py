@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Select, and_, select
+from sqlalchemy import Select, and_, case, func, select
 from sqlalchemy.orm import Session
 
 from app.core.audit import record_audit
@@ -18,6 +18,7 @@ from app.modules.contacts.policies import mine, readable_contacts
 
 __all__ = [
     "EXPORT",
+    "audience_counts",
     "export_table",
     "contact_account_id",
     "contact_ids_by_account",
@@ -327,3 +328,50 @@ def list_account_contacts(
         }
         for item in items
     ]
+
+
+# --- marketing audiences (Marketing Sprint 2) -------------------------------------------------
+
+
+def audience_counts(
+    session: Session,
+    principal: Principal,
+    *,
+    preferred_languages: tuple[str, ...] = (),
+    owner_id: uuid.UUID | None = None,
+    primary_only: bool = False,
+    has_account: bool | None = None,
+) -> dict[str, int]:
+    """How many contacts match, and how many of them can be written to. Only contacts the person
+    may read are counted (the same rule as the contact list). Reachable = an e-mail address and a
+    granted consent; the rest are counted by the first reason that applies (address, then consent).
+    One query, numbers only: no names or addresses leave this function."""
+    conditions = [readable_contacts(principal)]
+    if preferred_languages:
+        conditions.append(Contact.preferred_language.in_(preferred_languages))
+    if owner_id is not None:
+        conditions.append(Contact.owner_id == owner_id)
+    if primary_only:
+        conditions.append(Contact.is_primary.is_(True))
+    if has_account is True:
+        conditions.append(Contact.account_id.is_not(None))
+    elif has_account is False:
+        conditions.append(Contact.account_id.is_(None))
+
+    no_email = func.coalesce(func.btrim(Contact.email), "") == ""
+    row = session.execute(
+        select(
+            func.count(),
+            func.count(case((no_email, 1))),
+            func.count(case((~no_email & (Contact.email_consent == "unknown"), 1))),
+            func.count(case((~no_email & (Contact.email_consent == "withdrawn"), 1))),
+            func.count(case((~no_email & (Contact.email_consent == "granted"), 1))),
+        ).where(*conditions)
+    ).one()
+    return {
+        "matching": int(row[0]),
+        "no_email": int(row[1]),
+        "consent_unknown": int(row[2]),
+        "consent_withdrawn": int(row[3]),
+        "reachable": int(row[4]),
+    }

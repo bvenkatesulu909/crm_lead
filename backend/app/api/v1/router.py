@@ -16,6 +16,7 @@ from app.modules.call_notes.router import router as call_notes_router
 from app.modules.calls.router import router as calls_router
 from app.modules.catalog.router import router as catalog_router
 from app.modules.communications.router import router as communications_router
+from app.modules.communications.unsubscribe_router import router as unsubscribe_router
 from app.modules.contacts.router import router as contacts_router
 from app.modules.contracts.router import router as contracts_router
 from app.modules.custom_agents.router import router as custom_agents_router
@@ -93,6 +94,7 @@ api_router.include_router(proposal_decks_router)
 api_router.include_router(proposal_decks_portal_router)
 api_router.include_router(payment_links_portal_router)
 api_router.include_router(payment_links_webhook_router)
+api_router.include_router(unsubscribe_router)
 api_router.include_router(public_chat_staff_router)
 api_router.include_router(approvals_router)
 api_router.include_router(agents_router)

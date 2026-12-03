@@ -402,6 +402,12 @@ Accepted 2026-10-30 with the recommended answers to the five questions in ADR 00
 | WC6a-c | First real source, AP RERA, through a narrow form search (ADR 0019 Amendment A, accepted 2026-11-09): fetcher shape, parser on saved copies, one live check with the owner's yes |
 ## Phase 16 — Marketing Management (Module 7)
 
+> **Roadmap (proposed 2026-11-28, not approved):** steps MK0-MK8 in
+> [docs/roadmap-marketing-erp.md](docs/roadmap-marketing-erp.md). Nothing built yet.
+> **Requirements (draft 2026-11-29):** [docs/marketing-requirements.md](docs/marketing-requirements.md)
+> - 15 modules in releases R1 (e-mail, = MK0-MK8), R2 (landing pages, forms, attribution) and
+> R3 (SMS, WhatsApp, journeys).
+
 **Acceptance criteria**
 - Campaigns, segments (saved filters), sends via worker to Mailpit, consent/unsubscribe tracking.
 - E-mail templates come from the Communication Center (`communications/api.py`, ADR 0012), not a
@@ -474,6 +480,10 @@ file exactly as today. Details and the five questions: ADR 0025.
 | DU5 | Staging bucket CORS + lifecycle, a real 15 MB upload and download, checklist ticked - done 2026-11-10 |
 
 ## Phase 19 — External Integrations (Module 17)  *(CRM MCP server: ADR 0015, steps MCP0-MCP6; MCP1 done 2026-10-26)*
+
+> **Roadmap (proposed 2026-11-28, not approved):** integrations foundation IN0-IN4 and the ERP
+> connection ERP0-ERP8 in [docs/roadmap-marketing-erp.md](docs/roadmap-marketing-erp.md). Nothing built yet;
+> the ERP to connect is the owner's choice (ERP0).
 
 **Acceptance criteria**
 - Connector interface + first agreed connector(s); signed outgoing webhooks with retries; verified, idempotent incoming webhooks.

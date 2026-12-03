@@ -38,6 +38,7 @@ from app.core.models import (
     UUIDPrimaryKeyMixin,
     VersionedMixin,
 )
+from app.modules.communications import consent_rules
 
 DIRECTIONS = ("outbound", "inbound_logged")
 MESSAGE_STATUSES = ("queued", "sent", "failed", "logged")
@@ -168,3 +169,51 @@ class FollowUpPolicy(UUIDPrimaryKeyMixin, TenantOwnedMixin, Base):
     expiry_days: Mapped[int] = mapped_column(server_default=text("7"))
     cooldown_days: Mapped[int] = mapped_column(server_default=text("7"))
     template_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+
+
+class CommunicationConsent(UUIDPrimaryKeyMixin, TenantOwnedMixin, Base):
+    """One answer a person gave for one channel (ADR 0043). Append-only: the newest row for a
+    person and channel is the current answer, and "unknown" is the absence of a row."""
+
+    __tablename__ = "communication_consents"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "id"),
+        _fk("contact_id", "contacts"),
+        _fk("lead_id", "leads"),
+        _fk("recorded_by_user_id", "users"),
+        CheckConstraint("(contact_id IS NULL) <> (lead_id IS NULL)", name="one_subject"),
+        CheckConstraint(f"channel ~ '{consent_rules.CHANNEL_PATTERN}'", name="channel_shape"),
+        CheckConstraint(f"status IN {consent_rules.CONSENT_STATUSES}", name="status_allowed"),
+        CheckConstraint(f"source IN {consent_rules.CONSENT_SOURCES}", name="source_allowed"),
+        CheckConstraint(
+            "evidence IS NULL OR (btrim(evidence) <> '' "
+            f"AND char_length(evidence) <= {consent_rules.EVIDENCE_MAX})",
+            name="evidence_valid",
+        ),
+        Index(
+            "ix_communication_consents_tenant_id_contact_id_channel_seq",
+            "tenant_id",
+            "contact_id",
+            "channel",
+            text("seq DESC"),
+            postgresql_where=text("contact_id IS NOT NULL"),
+        ),
+        Index(
+            "ix_communication_consents_tenant_id_lead_id_channel_seq",
+            "tenant_id",
+            "lead_id",
+            "channel",
+            text("seq DESC"),
+            postgresql_where=text("lead_id IS NOT NULL"),
+        ),
+    )
+
+    contact_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, default=None)
+    lead_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, default=None)
+    channel: Mapped[str] = mapped_column(String(30))
+    status: Mapped[str] = mapped_column(String(20))
+    source: Mapped[str] = mapped_column(String(30))
+    evidence: Mapped[str | None] = mapped_column(String(consent_rules.EVIDENCE_MAX), default=None)
+    recorded_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, default=None)
+    recorded_at: Mapped[datetime] = mapped_column(server_default=func.clock_timestamp())
+    seq: Mapped[int] = mapped_column(BigInteger, Identity(always=True))

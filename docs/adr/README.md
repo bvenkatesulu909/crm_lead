@@ -54,3 +54,4 @@ Rules:
 | [0040](0040-upi-reserve-pay-rules.md) | UPI reserve-pay rules: token / booking amount to hold a property | Accepted |
 | [0041](0041-avatar-video-briefs.md) | Avatar video briefs: the CRM writes the brief, a person or a tool makes the video | Accepted |
 | [0042](0042-bulk-account-research.md) | Research up to 100 accounts at once (a batch of account briefs) | Accepted |
+| [0043](0043-marketing-foundation.md) | Marketing foundation: members, messages, delivery events, a consent ledger and lead attribution | Accepted |

@@ -1,7 +1,7 @@
 """Public interface of the contacts module. Other modules import only from here."""
 
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import Select, and_, case, func, select
@@ -26,6 +26,7 @@ __all__ = [
     "contact_name",
     "contact_recipient",
     "email_consent_withdrawn",
+    "set_email_consent",
     "email_state",
     "owned_contact_ids",
     "owner_of",
@@ -375,3 +376,19 @@ def audience_counts(
         "consent_withdrawn": int(row[3]),
         "reachable": int(row[4]),
     }
+
+
+def set_email_consent(
+    session: Session, tenant_id: uuid.UUID, contact_id: uuid.UUID, status: str
+) -> None:
+    """Sets the contact's e-mail consent from a signed link (ADR 0043, MK1), dated by the server.
+    No record policy: the link is the proof, and the caller writes the ledger and audit."""
+    contact = session.scalar(
+        select(Contact).where(
+            Contact.tenant_id == tenant_id, Contact.id == contact_id, Contact.deleted_at.is_(None)
+        )
+    )
+    if contact is None:
+        return
+    contact.email_consent = status
+    contact.email_consent_at = None if status == "unknown" else datetime.now(UTC)

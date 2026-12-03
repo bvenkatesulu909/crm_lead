@@ -174,6 +174,21 @@ def _flush(session: Session) -> None:
 # --- use cases --------------------------------------------------------------------------
 
 
+def _ledger(session: Session, principal: Principal, lead: Lead, status: str) -> None:
+    """Keeps the consent ledger (ADR 0043) in step with the lead, in the same transaction.
+    Imported here, not at the top: the communications module itself imports this one."""
+    from app.modules.communications import api as communications_api
+
+    communications_api.consent_service.record_consent(
+        session,
+        tenant_id=lead.tenant_id,
+        lead_id=lead.id,
+        status=status,
+        source="staff",
+        user_id=principal.user_id,
+    )
+
+
 def create_lead(session: Session, principal: Principal, data: LeadCreate) -> Lead:
     tenant_id = _tenant(principal)
     if data.owner_id is not None:
@@ -236,6 +251,7 @@ def update_lead(
     if before["email_consent"] != lead.email_consent:
         # Server-controlled date, as for contacts: a client can't back-date consent.
         lead.email_consent_at = None if lead.email_consent == "unknown" else datetime.now(UTC)
+        _ledger(session, principal, lead, lead.email_consent)
     changes = diff(before, _snapshot(lead))
     if changes:
         record_audit(

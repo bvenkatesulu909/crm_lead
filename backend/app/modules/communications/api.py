@@ -11,12 +11,13 @@ from app.core.auth.principal import Principal
 from app.core.config import Settings, get_settings
 from app.core.mail import Mailer
 from app.core.outbox import DeadJobHandler, Job, JobHandler, PermanentJobError
-from app.modules.communications import follow_up_rules, repository, service
+from app.modules.communications import consent_service, follow_up_rules, repository, service
 
 EMAIL_JOB = service.EMAIL_JOB
 
 __all__ = [
     "EMAIL_JOB",
+    "consent_service",
     "email_failed_handler",
     "email_job_handler",
     "follow_up_replies",

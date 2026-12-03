@@ -244,6 +244,12 @@ class Settings(BaseSettings):
     agent_action_expiry_days: int = Field(default=7, ge=1, le=90)
     agent_action_pending_per_user: int = Field(default=20, ge=1, le=1_000)
 
+    # Marketing e-mail (ADR 0043, MK1): the key that signs unsubscribe links. Without it no link
+    # can be made or accepted. At least 32 characters; changing it makes every old link refuse.
+    unsubscribe_secret: SecretStr | None = None
+    # How long a signed link stays valid (days). Long on purpose: people unsubscribe from old mail.
+    unsubscribe_link_days: int = Field(default=730, ge=1, le=3_650)
+
     # UPI payments through Razorpay payment links (ADR 0031). ``off`` (the default) means no
     # provider: links can't be created and the webhook refuses everything. ``fake`` runs the whole
     # flow inside the CRM with no network (tests, demos; refused in production). ``test`` uses
@@ -455,6 +461,9 @@ class Settings(BaseSettings):
         key = self.public_chat_server_key
         if key is not None and len(key.get_secret_value()) < 32:
             raise ValueError("public_chat_server_key must be at least 32 characters long.")
+        signing = self.unsubscribe_secret
+        if signing is not None and len(signing.get_secret_value()) < 32:
+            raise ValueError("unsubscribe_secret must be at least 32 characters long.")
         return self
 
     @property
@@ -492,6 +501,7 @@ class Settings(BaseSettings):
         "smtp_username",
         "smtp_password",
         "metrics_token",
+        "unsubscribe_secret",
         "otel_endpoint",
         "embeddings_cache_dir",
         mode="before",

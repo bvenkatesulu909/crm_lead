@@ -50,6 +50,12 @@ class Lead(
         ForeignKeyConstraint(
             ["tenant_id", "owner_id"], ["users.tenant_id", "users.id"], ondelete="RESTRICT"
         ),
+        # The campaign that brought this lead in (Marketing foundation, ADR 0043).
+        ForeignKeyConstraint(
+            ["tenant_id", "source_campaign_id"],
+            ["campaigns.tenant_id", "campaigns.id"],
+            ondelete="RESTRICT",
+        ),
         ForeignKeyConstraint(
             ["tenant_id", "converted_account_id"],
             ["accounts.tenant_id", "accounts.id"],
@@ -115,6 +121,12 @@ class Lead(
             "(email_consent = 'unknown') = (email_consent_at IS NULL)", name="consent_dated"
         ),
         Index("ix_leads_tenant_id_status", "tenant_id", "status"),
+        Index(
+            "ix_leads_tenant_id_source_campaign_id",
+            "tenant_id",
+            "source_campaign_id",
+            postgresql_where=text("source_campaign_id IS NOT NULL"),
+        ),
         Index("ix_leads_tenant_id_owner_id", "tenant_id", "owner_id"),
         Index("ix_leads_tenant_id_lower_email", "tenant_id", func.lower(text("email"))),
         Index("ix_leads_tenant_id_created_at", "tenant_id", "created_at"),
@@ -128,6 +140,7 @@ class Lead(
     job_title: Mapped[str | None] = mapped_column(String(150))
     status: Mapped[str] = mapped_column(String(20), server_default=text("'new'"))
     source: Mapped[str | None] = mapped_column(String(50))
+    source_campaign_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, default=None)
     owner_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     converted_at: Mapped[datetime | None] = mapped_column(default=None)
     converted_account_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)

@@ -30,6 +30,7 @@ from app.modules.identity import models as identity_models
 from app.modules.invoices import models as invoices_models
 from app.modules.knowledge import models as knowledge_models
 from app.modules.leads import models as leads_models
+from app.modules.marketing import message_models as marketing_message_models
 from app.modules.marketing import models as marketing_models
 from app.modules.notifications import models as notifications_models
 from app.modules.orders import models as orders_models
@@ -87,6 +88,7 @@ __all__ = [
     "custom_agents_models",
     "call_notes_models",
     "marketing_models",
+    "marketing_message_models",
     "saved_filters_models",
     "research_batches_models",
     "proposal_decks_models",

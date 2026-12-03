@@ -273,14 +273,14 @@ describe("ModuleGrid", () => {
       screen.getByRole("heading", { name: "CRM modules" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("20 of 22 available · more are added phase by phase"),
+      screen.getByText("21 of 22 available · more are added phase by phase"),
     ).toBeInTheDocument();
     const links = screen.getAllByRole("link");
     expect(links).toHaveLength(1);
     expect(links[0]).toHaveAttribute("href", "/leads");
     expect(links[0]).toHaveTextContent("Lead Management");
     expect(
-      screen.getByLabelText("Marketing: Planned. Planned · phase 16."),
+      screen.getByLabelText("Marketing: Available. Not included in your role."),
     ).toBeInTheDocument();
     expect(
       screen.getByLabelText(

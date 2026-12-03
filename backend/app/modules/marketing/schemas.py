@@ -1,0 +1,145 @@
+"""Request and response bodies of /api/v1/marketing. Input bodies accept only the documented
+fields: the organisation, the creator and the archive time are never taken from the client; the
+``version`` a screen saw is sent back only for the conflict check."""
+
+import uuid
+from datetime import date, datetime
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class CampaignCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=200)
+    description: str | None = Field(default=None, max_length=5000)
+    channel: str = Field(default="email", max_length=60)
+    start_date: date | None = None
+    end_date: date | None = None
+    segment_id: uuid.UUID | None = None
+
+
+class CampaignUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    version: int = Field(ge=1)
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    description: str | None = Field(default=None, max_length=5000)
+    channel: str | None = Field(default=None, max_length=60)
+    start_date: date | None = None
+    end_date: date | None = None
+    segment_id: uuid.UUID | None = None
+    # The description, the dates and the segment may be emptied on purpose: name the fields here.
+    clear: list[str] = Field(default_factory=list, max_length=4)
+
+
+class CampaignStatusChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    version: int = Field(ge=1)
+    status: str = Field(min_length=1, max_length=20)
+
+
+class CampaignRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    name: str
+    description: str | None
+    channel: str
+    status: str
+    start_date: date | None
+    end_date: date | None
+    created_by: uuid.UUID
+    archived_at: datetime | None
+    version: int
+    created_at: datetime
+    updated_at: datetime
+    # The audience. Only people who may change campaigns get these three; for everyone else
+    # (sales agents) they are always empty, so an agent never learns a segment's name.
+    segment_id: uuid.UUID | None = None
+    segment_name: str | None = None
+    segment_archived: bool = False
+
+
+class CampaignPage(BaseModel):
+    items: list[CampaignRead]
+    total: int
+    limit: int
+    offset: int
+
+
+class ChannelRead(BaseModel):
+    code: str
+    available: bool
+
+
+class CampaignSummary(BaseModel):
+    """Counts for the Marketing dashboard. Agents only ever count active campaigns."""
+
+    total: int
+    by_status: dict[str, int]
+    channels: list[ChannelRead]
+
+
+class SegmentCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=200)
+    description: str | None = Field(default=None, max_length=5000)
+    # Checked by the rules: only the documented condition keys are accepted.
+    conditions: dict[str, Any] = Field(default_factory=dict)
+
+
+class SegmentUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    version: int = Field(ge=1)
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    description: str | None = Field(default=None, max_length=5000)
+    clear_description: bool = False
+    conditions: dict[str, Any] | None = None
+
+
+class SegmentArchive(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    version: int = Field(ge=1)
+
+
+class SegmentPreviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    conditions: dict[str, Any] = Field(default_factory=dict)
+
+
+class AudienceCounts(BaseModel):
+    """Numbers only, counted over the contacts the person may read."""
+
+    matching: int
+    reachable: int
+    no_email: int
+    consent_unknown: int
+    consent_withdrawn: int
+
+
+class SegmentRead(BaseModel):
+    id: uuid.UUID
+    name: str
+    description: str | None
+    conditions: dict[str, Any]
+    summary: list[str]
+    created_by: uuid.UUID
+    archived_at: datetime | None
+    version: int
+    created_at: datetime
+    updated_at: datetime
+    audience: AudienceCounts | None = None
+
+
+class SegmentPage(BaseModel):
+    items: list[SegmentRead]
+    total: int
+    limit: int
+    offset: int

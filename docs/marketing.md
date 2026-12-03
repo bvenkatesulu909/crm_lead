@@ -1,0 +1,184 @@
+# Marketing campaigns (Sprint 1)
+
+*Built 2026-11-30 on branch `feat/marketing-sprint1`. Sprint 1 is the foundation only: you can plan and
+track campaigns. **Nothing is sent to anyone**, no outside provider (SMS, WhatsApp, social media, SAP) is
+connected, and there are no segments yet.*
+
+## What it is, in plain words
+
+A **campaign** is a planned marketing effort with a name, a description, a channel, optional start and end
+dates and a **status** that says where it stands. Managers create and run campaigns; sales agents can see
+the ones that are running.
+
+## Who can do what
+
+| | Sales agent | Sales manager | Tenant administrator | Support agent, customers |
+|---|---|---|---|---|
+| See **active** campaigns | yes | yes | yes | no |
+| See draft, scheduled, paused, completed and archived campaigns | **no** | yes | yes | no |
+| Create, change, schedule, start, pause, resume, complete | no | yes | yes | no |
+| Archive and restore | no | no | **yes** | no |
+
+For an agent a campaign that is not active simply does not exist: the list leaves it out (the filter is
+applied in SQL, not after loading) and asking for it by address gives "not found", the same answer as for a
+made-up id or another organisation's campaign. Every rule is enforced by the API; the menu and buttons only
+mirror it. Permissions: `marketing:read`, `marketing:write`, `marketing:archive` (`app/core/auth/rbac.py`).
+
+## The status flow
+
+```
+draft ──► scheduled ──► active ◄──► paused
+  │  ╲        │            │          │
+  │   ╲───────┘            ▼          ▼
+  │                    completed ◄─────┘
+  ▼                        │
+archived ◄─────────────────┘      (archived ──► draft: restore, administrators only)
+```
+
+Allowed moves (anything else answers 409 `invalid_status_move`):
+draft → scheduled, active, archived · scheduled → active, draft, archived · active → paused, completed ·
+paused → active, completed · completed → archived · archived → draft.
+Scheduling needs a **start date** (422). A completed or archived campaign cannot be edited. The channel can only
+change while a campaign is a draft or scheduled. Restoring an archived campaign is refused when its name has been
+taken meanwhile.
+
+## Channels
+
+Known channels: `email`, `sms`, `whatsapp`, `social_media`. **Only `email` can be chosen today**; the others are
+shown as "coming soon" and the API answers 422 `channel_not_available`. The database only checks the *shape* of a
+channel code (`^[a-z_]{2,30}$`), so enabling a channel later is a change to `IMPLEMENTED_CHANNELS` in
+`app/modules/marketing/rules.py`, not a migration.
+
+## The data
+
+One table, `campaigns` (migration `0088`): `name` (1-120 characters, unique per organisation ignoring capitals
+among non-archived campaigns), `description` (up to 2,000), `channel`, `status`, `start_date`, `end_date`
+(not before the start), `created_by`, `archived_at` (set exactly when archived, checked by the database),
+`version`, `created_at`, `updated_at`, `tenant_id`.
+
+- **Row-level security:** ENABLE + FORCE and the tenant policy; `test_rls_tenant_tables.py` covers it.
+- **No hard delete:** the application role has no DELETE or TRUNCATE privilege. "Delete" means archive.
+- **Audit:** `campaign.created`, `.updated` (field names and old/new values; the description text is never
+  copied into the audit trail), `.status_changed`, `.archived`, `.restored`, written in the same transaction.
+- No tags table and no status-history table (not requested); the audit log is the history.
+
+## The API (`/api/v1/marketing`)
+
+| Method and path | What | Who |
+|---|---|---|
+| `GET /summary` | counts per status + the channel list with availability | `marketing:read` |
+| `GET /campaigns` | list; filters `status`, `channel`, `q`, `include_archived`; paging | `marketing:read` |
+| `POST /campaigns` | create (always a draft) | `marketing:write` |
+| `GET /campaigns/{id}` | one campaign | `marketing:read` |
+| `PATCH /campaigns/{id}` | change details; `version` guards against lost updates; `clear` empties the description or a date | `marketing:write` |
+| `POST /campaigns/{id}/status` | move to another status; `version` required | `marketing:write` (archive/restore: `marketing:archive`) |
+
+Input bodies accept only the documented fields: `tenant_id`, `created_by`, `status` on create, `archived_at`
+and `id` are refused with 422. The organisation always comes from the verified token.
+
+## On screen
+
+Menu entry **Marketing** (everyone with `marketing:read`):
+`/marketing` (status tiles, latest campaigns, channels), `/marketing/campaigns` (search, status and channel
+filters, paging), `/marketing/campaigns/new`, `/marketing/campaigns/{id}` (status badge with the word, details,
+buttons for the next steps, a confirmation for each) and `/marketing/campaigns/{id}/edit`. Descriptions are shown
+as plain text. After a refused save the form keeps what was typed.
+
+## Tests
+
+- `backend/tests/test_marketing_rules.py` - pure rules (47).
+- `backend/tests/db/test_marketing_schema.py` - constraints, RLS, no DELETE, unique names (21).
+- `backend/tests/db/test_marketing_api.py` - the API: happy paths, validation, roles, the agent's view, tenant
+  isolation, tampered ids, audit (60).
+- `frontend/src/lib/marketing.test.tsx` - helpers, form rules, Server Actions, components and the five pages (62).
+- `frontend/e2e/marketing.spec.ts` - a manager runs a campaign from draft to completed, an agent sees only the
+  active one, an administrator archives it; support staff and another organisation see nothing (3).
+
+## Sprint 2: audience segments (backend, 2026-12-01)
+
+A **segment** is a saved audience: a named set of conditions over **contacts**. It is the list a later
+campaign will be sent to. Nothing is sent in this sprint.
+
+**Conditions** are a fixed list (no free query language, so a segment cannot reach a field it should
+not): `preferred_languages` (up to 5 two-letter codes), `owner_id`, `primary_only`, `has_account`. Anything
+else - including `email_consent` or `tenant_id` - is refused with 422.
+
+**The consent rule is not a condition.** Everyone a segment reaches has an e-mail address and a *granted*
+e-mail consent. No setting can switch that off. The counts say why the others are left out, once each and in
+this order: `no_email`, then `consent_unknown`, then `consent_withdrawn`. `matching` = `reachable` + those three.
+
+**Who may use it.** Sales managers and administrators (`marketing:write`) create, change, preview and archive
+segments. Sales agents, support staff and customers get 403 everywhere. Counts are made *as the person asking*
+through `contacts.api.audience_counts`, which applies the contact list's own read rule, so they only include
+contacts that person may read, and they are numbers only (no names or addresses leave the contacts module).
+A segment is archived, never deleted (the application role has no DELETE privilege, migration 0089).
+
+API under `/api/v1/marketing/segments`: `GET` (list, no counts per row), `POST /preview` (count unsaved
+conditions), `POST` (save), `GET /{id}` (with counts), `PATCH /{id}` (version check; `clear_description`),
+`POST /{id}/archive`. Audit: `segment.created`, `segment.updated` (field names; the description text is not
+copied), `segment.archived`.
+
+Tests (run 2026-12-01, private database `crm_mk_test`): `tests/test_segment_rules.py` (15, pure) and
+`tests/db/test_segments_api.py` (47: happy paths, every condition, the reasons for not being reachable, validation,
+server-controlled fields, version conflicts, roles incl. a direct service-level check, tenant isolation, made-up ids,
+audit). The screens are described below (Sprint 2b).
+
+## Sprint 2c: an audience for a campaign (2026-12-02)
+
+A campaign can point at **one segment** as its audience. Nothing is sent: the link only says who a campaign
+would reach once sending exists.
+
+- **Data:** one nullable column `campaigns.segment_id` (migration 0090) with a *composite* foreign key
+  `(tenant_id, segment_id)` to `segments`, so the database itself refuses another organisation's segment. RESTRICT:
+  a used segment cannot be deleted (segments are only archived anyway).
+- **Who:** managers and administrators choose it (`marketing:write`). **Sales agents never learn which segment a
+  campaign uses**: `segment_id`, `segment_name` and `segment_archived` are always empty for them, in the list and on the
+  campaign, and the `segment_id` filter is ignored for them (so it cannot be used to probe links).
+- **Rules:** only a live segment of the same organisation can be chosen (a made-up id, another organisation's segment
+  and an archived one all answer 422 `segment_not_available`). Like the channel, the audience can only change while a
+  campaign is a **draft or scheduled** (409 `campaign_not_editable` otherwise); other details can still change while it
+  runs. `clear: ["segment_id"]` removes the audience. A segment archived *after* it was attached stays on the campaign,
+  which shows it as archived; it can be kept through unrelated edits or replaced by a live one.
+- **API:** `POST` and `PATCH /marketing/campaigns` take `segment_id`; reads return `segment_id`, `segment_name`,
+  `segment_archived`; `GET /marketing/campaigns?segment_id=` lists the campaigns that use a segment. Audit: the
+  segment id is part of `campaign.created` and `campaign.updated` (ids only).
+- **Screens:** an **Audience** choice in the campaign form (locked, but still sent unchanged, while the campaign runs;
+  an archived audience stays in the list, marked), an **Audience** card on the campaign page with the segment's
+  numbers (who can be written to, who is left out and why), an Audience column and a "campaigns using one segment"
+  filter in the list, and a **Campaigns using this segment** link on the segment page. Managers only.
+- **Not done:** requiring an audience before a campaign can start, refusing to archive a segment that a running
+  campaign uses (it is allowed on purpose: the campaign keeps working), and any sending.
+
+Tests: `backend/tests/db/test_campaign_segments_api.py` (17), `frontend/src/lib/campaign-segments.test.tsx` (24) and
+`frontend/e2e/campaign-segments.spec.ts` (2).
+
+## Sprint 2b: the segment screens (2026-12-01)
+
+For sales managers and administrators (`marketing:write`); agents, support staff and customers are refused (the
+pages show "you don't have access", the API answers 403). Entry point: the **Audience segments** card on the
+Marketing dashboard.
+
+- `/marketing/segments` - the list with two tabs, **Segments** and **Archived** (the API option
+  `archived_only=true` returns archived segments only; `include_archived` still means both). Each row shows the
+  conditions in words, leaving out the first line that is true for everyone (address + consent).
+- `/marketing/segments/new` and `/{id}/edit` - name, description and the four fixed conditions: preferred language
+  (up to five), owner (only people who can own contacts), primary contacts only, and account / no account.
+  **There is no consent field** - the rule cannot be switched off. **Count who this reaches** asks the API for numbers
+  without saving anything. It is a button handler, not a form action, so typed values are never reset, and the numbers
+  disappear the moment any field changes (a count that arrives late is ignored), so they never describe other conditions.
+- `/marketing/segments/{id}` - the conditions, the numbers (who can be written to, how many match, and who is left out
+  and why: no address, not asked yet, said no) and the Edit / Archive buttons. An archived segment shows a badge, no
+  buttons, and its edit page says it can no longer be changed. Descriptions are plain text.
+
+Server Actions send only the documented fields; the conditions come from one function that can build only the four
+documented keys, so a form can never send `email_consent` or `tenant_id`.
+
+Tests: `frontend/src/lib/segments.test.tsx` (51), `frontend/e2e/segments.spec.ts` (adds four fictional Dutch-speaking
+contacts - agreed, not asked, opted out, agreed without an address - and checks that exactly one more person is
+reached), and one new backend test for `archived_only`.
+
+## Not in Sprint 1
+
+Sending anything, templates (they will come from the Communication Center, ADR 0012),
+consent and unsubscribe handling (contacts already store `email_consent`), SMS / WhatsApp / social channels, SAP,
+campaign results and reports, AI features.

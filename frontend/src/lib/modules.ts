@@ -80,7 +80,7 @@ export const CRM_MODULES: CrmModule[] = [
   { key: "portal", name: "Customer Portal", description: "Customers see their accounts, quotes, orders, invoices and tickets", status: "available", phase: 15 },
   { key: "documents", name: "Documents", description: "Files on customers and deals, with versions; quote PDFs", status: "available", phase: 10, href: "/documents", permissions: ["document:read"] },
   { key: "communication", name: "Communication Center", description: "E-mail composer, templates and conversation history", status: "available", phase: 17, href: "/communications", permissions: ["communication:read:all", "communication:read:own"] },
-  { key: "marketing", name: "Marketing", description: "Campaigns, segmentation and lead nurturing", status: "planned", phase: 16 },
+  { key: "marketing", name: "Marketing", description: "Campaigns, segmentation and lead nurturing", status: "available", phase: 16, href: "/marketing", permissions: ["marketing:read"] },
   { key: "workflows", name: "Workflow & Notifications", description: "Notifications, e-mail reminders and automation rules", status: "available", phase: 17, href: "/notifications", permissions: ["notification:read"] },
   { key: "reports", name: "Reports", description: "Dashboards, standard reports, report builder and CSV export", status: "available", phase: 18, href: "/reports", permissions: ["dashboard:sales:all", "dashboard:sales:own", "quote:read:all", "quote:read:own", "invoice:read:all", "invoice:read:own_accounts", "order:read:all", "order:read:own_accounts", "ticket:read:all", "ticket:read:own_accounts", "account:read:all", "account:read:own"] },
   { key: "integrations", name: "Integrations", description: "SAP/ERP, email, messaging and payments", status: "planned", phase: 19 },

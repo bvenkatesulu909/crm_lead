@@ -33,6 +33,7 @@ const PERMISSIONS: Record<string, string[]> = {
     "quote:read:own",
     "quote:write:own",
     "knowledge:read",
+    "marketing:read",
   ],
   sales_manager: [
     "lead:read:all",
@@ -67,6 +68,7 @@ describe("role-based navigation", () => {
         "Dashboard",
         "Leads",
         "Accounts",
+        "Marketing",
         "Quotes",
         "Orders",
         "Invoices",
@@ -270,14 +272,13 @@ describe("dashboard module catalog", () => {
       "Quotations",
       "Orders",
       "Invoices",
+      "Marketing",
       "Reports",
       "Knowledge Base",
     ]);
     expect(modules.find((m) => m.key === "orders")?.link).toBe("/orders");
     expect(modules.find((m) => m.key === "quotes")?.link).toBe("/quotes");
-    expect(modules.find((m) => m.key === "marketing")?.note).toBe(
-      "Planned · phase 16",
-    );
+    expect(modules.find((m) => m.key === "marketing")?.link).toBe("/marketing");
     expect(modules.find((m) => m.key === "customers")?.link).toBe("/accounts");
   });
 
@@ -369,9 +370,9 @@ describe("sidebar module list", () => {
     // Nothing appears twice, and modules this role can't open are not links.
     expect(extra.some((m) => m.link && menu.includes(m.link))).toBe(false);
     expect(extra.find((m) => m.key === "administration")?.link).toBeUndefined();
-    expect(extra.find((m) => m.key === "marketing")?.note).toBe(
-      "Planned · phase 16",
-    );
+    // Marketing is in the menu for this role, so it is not repeated in the module list.
+    expect(menu).toContain("/marketing");
+    expect(extra.find((m) => m.key === "marketing")).toBeUndefined();
   });
 
   it("is empty for platform operators and customers", () => {

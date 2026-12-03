@@ -211,6 +211,11 @@ class Permission(StrEnum):
     # Deal risk forecast (ADR 0037): sales managers and administrators read the risk of the deals
     # they may read. Sales agents, support staff and portal customers do not see it in v1.
     DEAL_RISK_READ = "deal_risk:read"
+    # Marketing campaigns (Sprint 1): everyone in sales may read (agents only active campaigns),
+    # managers and administrators create, change and schedule, only administrators archive.
+    MARKETING_READ = "marketing:read"
+    MARKETING_WRITE = "marketing:write"
+    MARKETING_ARCHIVE = "marketing:archive"
 
 
 _P = Permission
@@ -252,12 +257,13 @@ ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
     | {_P.QUOTE_SETTINGS_MANAGE, _P.KNOWLEDGE_MANAGE, _P.AGENT_MANAGE, _P.QUALIFIER_MANAGE}
     | {_P.BRANDING_MANAGE, _P.CUSTOM_AGENT_MANAGE, _P.CALL_NOTES_MANAGE, _P.FOLLOW_UP_MANAGE}
     | {_P.TICKET_READ_ALL, _P.TICKET_MANAGE}
+    | {_P.MARKETING_READ, _P.MARKETING_WRITE, _P.MARKETING_ARCHIVE}
     | _ORDERS_ALL
     | _BILLING_ALL
     | {_P.DASHBOARD_EXECUTIVE, _P.WORKFLOW_MANAGE}
     | _STAFF_BASICS,
     Role.SALES_MANAGER: _SALES_ALL
-    | {_P.TICKET_READ_ALL}
+    | {_P.TICKET_READ_ALL, _P.MARKETING_READ, _P.MARKETING_WRITE}
     | _ORDERS_ALL
     | _BILLING_ALL
     | _STAFF_BASICS,
@@ -277,6 +283,7 @@ ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
             _P.CALL_READ,
             _P.CALL_WRITE,
             _P.CALL_NOTES_RUN,
+            _P.MARKETING_READ,
             _P.PHOTO_ENHANCE,
             _P.OPPORTUNITY_READ_OWN,
             _P.OPPORTUNITY_WRITE_OWN,

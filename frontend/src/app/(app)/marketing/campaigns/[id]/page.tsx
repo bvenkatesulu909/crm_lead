@@ -1,0 +1,168 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import type { ReactNode } from "react";
+
+import { CampaignActions } from "@/components/campaign-actions";
+import { CampaignStatusBadge } from "@/components/campaign-view";
+import { AudienceSummary } from "@/components/segment-views";
+import { Card, Forbidden, SuccessAlert } from "@/components/ui";
+import { ApiError } from "@/lib/api-error";
+import { formatDate, formatDateTime } from "@/lib/format";
+import {
+  CAMPAIGN_STATUS_HINTS,
+  campaignPeriod,
+  channelLabel,
+  isEditable,
+  type Campaign,
+  type CampaignStatus,
+} from "@/lib/marketing";
+import {
+  canArchiveMarketing,
+  canReadMarketing,
+  canWriteMarketing,
+} from "@/lib/permissions";
+import type { Segment } from "@/lib/segments";
+import { apiFetch, getMe } from "@/lib/server/api";
+
+import { campaignStep } from "../../actions";
+
+export const metadata: Metadata = { title: "Campaign" };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DONE: Record<string, string> = {
+  created: "The campaign was created as a draft.",
+  updated: "Your changes were saved.",
+  draft: "The campaign is a draft.",
+  scheduled: "The campaign is scheduled.",
+  started: "The campaign is active. The whole sales team can see it.",
+  paused: "The campaign is paused.",
+  completed: "The campaign is completed.",
+  archived: "The campaign was archived.",
+};
+
+export default async function CampaignPage({
+  params,
+  searchParams,
+}: PageProps<"/marketing/campaigns/[id]">) {
+  const [{ id }, query] = await Promise.all([params, searchParams]);
+  if (!UUID.test(id)) notFound();
+  const me = await getMe();
+  if (!canReadMarketing(me)) return <Forbidden />;
+  let campaign: Campaign;
+  try {
+    // A campaign an agent may not see (anything but active) is "not found" for them.
+    campaign = await apiFetch<Campaign>(`/marketing/campaigns/${id}`);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) notFound();
+    if (error instanceof ApiError && error.status === 403) return <Forbidden />;
+    throw error;
+  }
+  const done = typeof query.done === "string" ? DONE[query.done] : undefined;
+  const can = {
+    write: canWriteMarketing(me),
+    archive: canArchiveMarketing(me),
+  };
+  // One Server Action per target status, bound to this campaign and the version shown here.
+  const step = (target: CampaignStatus) =>
+    campaignStep.bind(null, campaign.id, campaign.version, target);
+  const act = {
+    draft: step("draft"),
+    scheduled: step("scheduled"),
+    active: step("active"),
+    paused: step("paused"),
+    completed: step("completed"),
+    archived: step("archived"),
+  };
+
+  // The audience's numbers, for people who may change campaigns. The campaign page still works
+  // when they cannot be loaded (for example the segment was archived: the API still answers).
+  const audience =
+    can.write && campaign.segment_id
+      ? await apiFetch<Segment>(
+          `/marketing/segments/${campaign.segment_id}`,
+        ).catch(() => null)
+      : null;
+  const details: [string, ReactNode][] = [
+    ["Channel", channelLabel(campaign.channel)],
+    ["Period", campaignPeriod(campaign, formatDate)],
+    ["Created", formatDateTime(campaign.created_at)],
+    ["Last changed", formatDateTime(campaign.updated_at)],
+    ...(campaign.archived_at
+      ? ([["Archived", formatDateTime(campaign.archived_at)]] as [string, ReactNode][])
+      : []),
+  ]; // prettier-ignore
+
+  return (
+    <>
+      <nav aria-label="Breadcrumb" className="mb-4 text-sm">
+        <Link href="/marketing/campaigns" className="font-medium text-brand-700 hover:underline">
+          ← Campaigns
+        </Link>
+      </nav>
+      {done && <div className="mb-4"><SuccessAlert>{done}</SuccessAlert></div>}
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{campaign.name}</h1>
+          <div className="mt-2 flex items-center gap-3">
+            <CampaignStatusBadge status={campaign.status} />
+            <span className="text-sm text-slate-600">{CAMPAIGN_STATUS_HINTS[campaign.status]}</span>
+          </div>
+        </div>
+        <CampaignActions
+          key={campaign.version}
+          id={campaign.id}
+          status={campaign.status}
+          can={can}
+          act={act}
+        />
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        <Card className="lg:col-span-2">
+          <h2 className="border-b border-slate-200 px-5 py-4 text-base font-semibold text-slate-900">Description</h2>
+          {campaign.description ? (
+            // Plain text only: React escapes it, and line breaks are kept.
+            <p className="whitespace-pre-line px-5 py-4 text-sm text-slate-700">{campaign.description}</p>
+          ) : (
+            <p className="px-5 py-6 text-sm text-slate-600">No description yet.</p>
+          )}
+        </Card>
+        <Card>
+          <h2 className="border-b border-slate-200 px-5 py-4 text-base font-semibold text-slate-900">Details</h2>
+          <dl className="space-y-3 px-5 py-4 text-sm">
+            {details.map(([label, value]) => (
+              <div key={label}>
+                <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</dt>
+                <dd className="mt-0.5 text-slate-900">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </Card>
+        {can.write && (
+          <Card className="p-5 lg:col-span-2">
+            <h2 className="mb-3 text-base font-semibold text-slate-900">Audience</h2>
+            {campaign.segment_id ? (
+              <div className="space-y-4 text-sm">
+                <p>
+                  <Link href={`/marketing/segments/${campaign.segment_id}`} className="font-medium text-brand-700 hover:underline">
+                    {campaign.segment_name ?? "Segment"}
+                  </Link>
+                  {campaign.segment_archived && <span className="ml-2 rounded-full bg-slate-200 px-2 py-0.5 text-xs text-slate-600">Archived</span>}
+                </p>
+                {audience?.audience && <AudienceSummary counts={audience.audience} title="Who this campaign would reach" />}
+              </div>
+            ) : (
+              <p className="text-sm text-slate-600">
+                No audience chosen yet.{" "}
+                {isEditable(campaign.status) && (
+                  <Link href={`/marketing/campaigns/${campaign.id}/edit`} className="font-medium text-brand-700 hover:underline">Choose a segment</Link>
+                )}
+              </p>
+            )}
+          </Card>
+        )}
+      </div>
+    </>
+  ); // prettier-ignore
+}

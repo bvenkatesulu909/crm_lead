@@ -93,6 +93,13 @@ export const canWriteContracts = (me: Pick<Me, "permissions">) =>
 /** Activate, terminate and renew (managers and administrators). */
 export const canManageContracts = (me: Pick<Me, "permissions">) =>
   hasAny(me, "contract:manage");
+/** Marketing campaigns (Sprint 1): agents read active ones, managers write, administrators archive. */
+export const canReadMarketing = (me: Pick<Me, "permissions">) =>
+  hasAny(me, "marketing:read");
+export const canWriteMarketing = (me: Pick<Me, "permissions">) =>
+  hasAny(me, "marketing:write");
+export const canArchiveMarketing = (me: Pick<Me, "permissions">) =>
+  hasAny(me, "marketing:archive");
 export const canManageBranding = (me: Pick<Me, "permissions">) =>
   hasAny(me, "branding:manage");
 export const canManageQuoteSettings = (me: Pick<Me, "permissions">) =>
@@ -236,6 +243,7 @@ export type NavItem = {
     | "knowledge"
     | "assistant"
     | "approvals"
+    | "marketing"
     | "organisations";
 };
 
@@ -258,6 +266,8 @@ export function navigationFor(
     items.push({ href: "/contacts", label: "Contacts", icon: "contacts" });
   if (canReadOpportunities(me))
     items.push({ href: "/opportunities", label: "Pipeline", icon: "pipeline" });
+  if (canReadMarketing(me))
+    items.push({ href: "/marketing", label: "Marketing", icon: "marketing" });
   if (canReadQuotes(me))
     items.push({ href: "/quotes", label: "Quotes", icon: "quotes" });
   if (canReadContracts(me))
@@ -379,6 +389,9 @@ export const PERMISSION_LABELS: Record<string, string> = {
   "photo:enhance":
     "Make an adjusted copy of a property photo (the original is kept)",
   "research_batch:run": "Ask the AI to research many accounts at once",
+  "marketing:read": "View marketing campaigns (sales agents: active ones only)",
+  "marketing:write": "Create, change and schedule marketing campaigns",
+  "marketing:archive": "Archive and restore marketing campaigns",
   "custom_agent:manage": "Define custom agents and try them",
   "tenant:user:read": "View your organisation's users",
   "tenant:user:manage": "Manage your organisation's users",

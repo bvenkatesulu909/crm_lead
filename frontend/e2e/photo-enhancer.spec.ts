@@ -86,7 +86,9 @@ test("an agent adjusts a photo: preview, copy, badge, original kept; a colleague
 
     // 4. A colleague who does not own the customer cannot reach the photo.
     const colleague = await signedIn(browser, USERS.agent2, photoUrl);
-    await expect(colleague.getByText(/not found|doesn't exist/i)).toBeVisible();
+    await expect(
+      colleague.getByRole("heading", { name: "Page not found" }),
+    ).toBeVisible();
 
     // 5. Deleting the copy keeps the original photo.
     await copies.getByRole("button", { name: "Delete copy" }).click();
@@ -99,14 +101,26 @@ test("an agent adjusts a photo: preview, copy, badge, original kept; a colleague
     await agent.goto(`/accounts/${A1}`);
     await expect(documents.getByRole("link", { name })).toBeVisible();
 
-    // 6. Tidy up: delete the uploaded photo.
-    const row = documents.getByRole("listitem").filter({ hasText: name });
-    await row.getByRole("button", { name: "Delete" }).click();
-    await agent
-      .getByRole("dialog")
-      .getByRole("button", { name: "Delete" })
-      .click();
-    await expect(documents.getByRole("link", { name })).toHaveCount(0);
+    // 6. Tidy up as a manager (agents can't delete documents): this run's photo and any left
+    // behind by a failed run.
+    const manager = await signedIn(browser, USERS.manager, `/accounts/${A1}`);
+    const leftovers = manager
+      .getByRole("region", { name: "Documents" })
+      .getByRole("listitem")
+      .filter({ hasText: /E2E-living-/ });
+    for (let left = await leftovers.count(); left > 0; left--) {
+      const row = leftovers.first();
+      const file = (await row.getByRole("link").first().textContent()) ?? "";
+      await row.getByRole("button", { name: "Delete" }).click();
+      await manager
+        .getByRole("dialog", { name: `Delete ${file}?` })
+        .getByRole("button", { name: "Delete" })
+        .click();
+      await expect(manager.getByRole("status")).toHaveText(
+        "The document was deleted.",
+      );
+      await expect(leftovers).toHaveCount(left - 1);
+    }
   } finally {
     await setSwitch(admin, false);
   }

@@ -155,6 +155,19 @@ export default async function MarketingPage() {
             Campaigns are planned here. Nothing is sent to customers in this version.
           </p>
         </Card>
+        {manager && (
+          <Card className="lg:col-span-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">Audience segments</h2>
+                <p className="text-sm text-slate-600">
+                  Saved groups of contacts for later campaigns. Only people with an e-mail address who agreed to e-mail are ever reached.
+                </p>
+              </div>
+              <ButtonLink href="/marketing/segments" variant="secondary">Open segments</ButtonLink>
+            </div>
+          </Card>
+        )}
       </div>
     </>
   ); // prettier-ignore

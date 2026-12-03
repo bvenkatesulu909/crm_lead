@@ -37,6 +37,10 @@ class Campaign(UUIDPrimaryKeyMixin, TenantOwnedMixin, TimestampMixin, VersionedM
         ForeignKeyConstraint(
             ["tenant_id", "created_by"], ["users.tenant_id", "users.id"], ondelete="RESTRICT"
         ),
+        # The audience: the database refuses another organisation's segment (composite key).
+        ForeignKeyConstraint(
+            ["tenant_id", "segment_id"], ["segments.tenant_id", "segments.id"], ondelete="RESTRICT"
+        ),
         CheckConstraint(f"char_length(name) BETWEEN 1 AND {rules.NAME_MAX}", name="name_length"),
         CheckConstraint(
             f"description IS NULL OR char_length(description) <= {rules.DESCRIPTION_MAX}",
@@ -63,6 +67,12 @@ class Campaign(UUIDPrimaryKeyMixin, TenantOwnedMixin, TimestampMixin, VersionedM
             postgresql_where=text("status <> 'archived'"),
         ),
         Index("ix_campaigns_tenant_id_status", "tenant_id", "status"),
+        Index(
+            "ix_campaigns_tenant_id_segment_id",
+            "tenant_id",
+            "segment_id",
+            postgresql_where=text("segment_id IS NOT NULL"),
+        ),
         Index("ix_campaigns_tenant_id_created_at", "tenant_id", text("created_at DESC")),
     )
 
@@ -74,6 +84,7 @@ class Campaign(UUIDPrimaryKeyMixin, TenantOwnedMixin, TimestampMixin, VersionedM
     end_date: Mapped[date | None] = mapped_column(Date, default=None)
     created_by: Mapped[uuid.UUID] = mapped_column(Uuid)
     archived_at: Mapped[datetime | None] = mapped_column(default=None)
+    segment_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, default=None)
 
 
 class Segment(UUIDPrimaryKeyMixin, TenantOwnedMixin, TimestampMixin, VersionedMixin, Base):

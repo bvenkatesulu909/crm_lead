@@ -3571,6 +3571,18 @@
             "title": "Name",
             "type": "string"
           },
+          "segment_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Segment Id"
+          },
           "start_date": {
             "anyOf": [
               {
@@ -3680,6 +3692,34 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "segment_archived": {
+            "default": false,
+            "title": "Segment Archived",
+            "type": "boolean"
+          },
+          "segment_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Segment Id"
+          },
+          "segment_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Segment Name"
           },
           "start_date": {
             "anyOf": [
@@ -3795,7 +3835,7 @@
             "items": {
               "type": "string"
             },
-            "maxItems": 3,
+            "maxItems": 4,
             "title": "Clear",
             "type": "array"
           },
@@ -3835,6 +3875,18 @@
               }
             ],
             "title": "Name"
+          },
+          "segment_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Segment Id"
           },
           "start_date": {
             "anyOf": [
@@ -38606,6 +38658,23 @@
           },
           {
             "in": "query",
+            "name": "segment_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Segment Id"
+            }
+          },
+          {
+            "in": "query",
             "name": "limit",
             "required": false,
             "schema": {
@@ -38968,6 +39037,16 @@
             "schema": {
               "default": false,
               "title": "Include Archived",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "archived_only",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Archived Only",
               "type": "boolean"
             }
           },

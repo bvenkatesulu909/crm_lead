@@ -24,7 +24,7 @@ from app.modules.marketing.models import Campaign
 ENTITY = "campaign"
 EDITABLE_STATES = frozenset({"draft", "scheduled", "active", "paused"})
 CHANNEL_EDITABLE_STATES = frozenset({"draft", "scheduled"})
-CLEARABLE = frozenset({"description", "start_date", "end_date"})
+CLEARABLE = frozenset({"description", "start_date", "end_date", "segment_id"})
 MAX_PAGE = 100
 
 
@@ -55,6 +55,15 @@ class NameTakenError(ConflictError):
 
 class InvalidStatusMoveError(ConflictError):
     code = "invalid_status_move"
+
+
+class SegmentNotAvailableError(DomainError):
+    status_code = 422
+    code = "segment_not_available"
+
+    def __init__(self) -> None:
+        # The same words for a made-up id, another organisation's segment and an archived one.
+        super().__init__("Choose a segment that exists and is not archived.")
 
 
 class NotEditableError(ConflictError):
@@ -117,6 +126,7 @@ def list_campaigns(
     channel: str | None = None,
     text: str | None = None,
     include_archived: bool = False,
+    segment_id: uuid.UUID | None = None,
     limit: int = 25,
     offset: int = 0,
 ) -> tuple[list[Campaign], int]:
@@ -134,6 +144,8 @@ def list_campaigns(
         channel=channel,
         text=text.strip() if text else None,
         include_archived=include_archived,
+        # Sales agents never see segments, so they cannot filter by one either (ignored).
+        segment_id=None if _active_only(principal) else segment_id,
         limit=max(1, min(limit, MAX_PAGE)),
         offset=max(0, offset),
     )
@@ -153,6 +165,7 @@ def create_campaign(
     channel: str,
     start_date: date | None,
     end_date: date | None,
+    segment_id: uuid.UUID | None = None,
 ) -> Campaign:
     tenant_id = _require(principal, Permission.MARKETING_WRITE, "You may not create campaigns.")
     created_by = principal.user_id
@@ -162,6 +175,7 @@ def create_campaign(
     _check_dates(start_date, end_date)
     if repository.name_taken(session, tenant_id, clean_name):
         raise NameTakenError
+    _check_segment(session, tenant_id, segment_id)
     item = Campaign(
         tenant_id=tenant_id,
         created_by=created_by,
@@ -171,6 +185,7 @@ def create_campaign(
         status="draft",
         start_date=start_date,
         end_date=end_date,
+        segment_id=segment_id,
     )
     session.add(item)
     session.flush()
@@ -180,9 +195,31 @@ def create_campaign(
         action="campaign.created",
         entity_type=ENTITY,
         entity_id=item.id,
-        changes={"name": clean_name, "channel": clean_channel, "status": "draft"},
+        changes={
+            "name": clean_name,
+            "channel": clean_channel,
+            "status": "draft",
+            **({"segment_id": segment_id} if segment_id is not None else {}),
+        },
     )
     return item
+
+
+def _check_segment(session: Session, tenant_id: uuid.UUID, segment_id: uuid.UUID | None) -> None:
+    if segment_id is not None and not repository.live_segment_exists(
+        session, tenant_id, segment_id
+    ):
+        raise SegmentNotAvailableError
+
+
+def segment_labels(
+    session: Session, principal: Principal, items: list[Campaign]
+) -> dict[uuid.UUID, tuple[str, bool]]:
+    """Names of the segments these campaigns use - only for people who may change campaigns."""
+    if _active_only(principal) or principal.tenant_id is None:
+        return {}
+    ids = {c.segment_id for c in items if c.segment_id is not None}
+    return repository.segment_labels(session, principal.tenant_id, ids)
 
 
 def _next(item: Campaign, field: str, fields: dict[str, Any], clear: list[str]) -> Any:
@@ -210,7 +247,7 @@ def update_campaign(
     if item.version != version:
         raise VersionConflictError
     if set(clear) - CLEARABLE or any(fields.get(f) is not None for f in clear):
-        raise InvalidCampaignError("Only the description and the dates can be cleared.")
+        raise InvalidCampaignError("Only the description, dates and segment can be cleared.")
 
     new_name, new_description, new_channel = _check_values(
         _next(item, "name", fields, clear),
@@ -219,11 +256,19 @@ def update_campaign(
     )
     new_start = _next(item, "start_date", fields, clear)
     new_end = _next(item, "end_date", fields, clear)
+    new_segment = _next(item, "segment_id", fields, clear)
     _check_dates(new_start, new_end)
     if new_channel != item.channel and item.status not in CHANNEL_EDITABLE_STATES:
         raise NotEditableError(
             "The channel can only change while a campaign is draft or scheduled."
         )
+    if new_segment != item.segment_id:
+        if item.status not in CHANNEL_EDITABLE_STATES:
+            raise NotEditableError(
+                "The segment can only change while a campaign is draft or scheduled."
+            )
+        # A segment archived after it was attached may stay; a newly chosen one must be live.
+        _check_segment(session, tenant_id, new_segment)
     if item.status == "scheduled" and new_start is None:
         raise InvalidCampaignError("A scheduled campaign needs a start date.")
     if new_name.lower() != item.name.lower() and repository.name_taken(
@@ -237,12 +282,14 @@ def update_campaign(
         "channel": (item.channel, new_channel),
         "start_date": (item.start_date, new_start),
         "end_date": (item.end_date, new_end),
+        "segment_id": (item.segment_id, new_segment),
     }
     changed = [field for field, (before, after) in pairs.items() if before != after]
     if not changed:
         raise InvalidCampaignError("Nothing was changed.")
     item.name, item.description, item.channel = new_name, new_description, new_channel
     item.start_date, item.end_date = new_start, new_end
+    item.segment_id = new_segment
     item.version += 1
     session.flush()
     # The description's text is not copied into the audit trail: only which fields changed.

@@ -56,11 +56,17 @@ def list_segments(
     principal: Writer,
     session: Db,
     include_archived: bool = False,
+    archived_only: bool = False,
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> SegmentPage:
     items, total = segment_service.list_segments(
-        session, principal, include_archived=include_archived, limit=limit, offset=offset
+        session,
+        principal,
+        include_archived=include_archived,
+        archived_only=archived_only,
+        limit=limit,
+        offset=offset,
     )
     return SegmentPage(
         items=[_read(session, principal, i, counts=False) for i in items],

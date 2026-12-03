@@ -121,7 +121,61 @@ copied), `segment.archived`.
 Tests (run 2026-12-01, private database `crm_mk_test`): `tests/test_segment_rules.py` (15, pure) and
 `tests/db/test_segments_api.py` (47: happy paths, every condition, the reasons for not being reachable, validation,
 server-controlled fields, version conflicts, roles incl. a direct service-level check, tenant isolation, made-up ids,
-audit). Screens for segments are the next step.
+audit). The screens are described below (Sprint 2b).
+
+## Sprint 2c: an audience for a campaign (2026-12-02)
+
+A campaign can point at **one segment** as its audience. Nothing is sent: the link only says who a campaign
+would reach once sending exists.
+
+- **Data:** one nullable column `campaigns.segment_id` (migration 0090) with a *composite* foreign key
+  `(tenant_id, segment_id)` to `segments`, so the database itself refuses another organisation's segment. RESTRICT:
+  a used segment cannot be deleted (segments are only archived anyway).
+- **Who:** managers and administrators choose it (`marketing:write`). **Sales agents never learn which segment a
+  campaign uses**: `segment_id`, `segment_name` and `segment_archived` are always empty for them, in the list and on the
+  campaign, and the `segment_id` filter is ignored for them (so it cannot be used to probe links).
+- **Rules:** only a live segment of the same organisation can be chosen (a made-up id, another organisation's segment
+  and an archived one all answer 422 `segment_not_available`). Like the channel, the audience can only change while a
+  campaign is a **draft or scheduled** (409 `campaign_not_editable` otherwise); other details can still change while it
+  runs. `clear: ["segment_id"]` removes the audience. A segment archived *after* it was attached stays on the campaign,
+  which shows it as archived; it can be kept through unrelated edits or replaced by a live one.
+- **API:** `POST` and `PATCH /marketing/campaigns` take `segment_id`; reads return `segment_id`, `segment_name`,
+  `segment_archived`; `GET /marketing/campaigns?segment_id=` lists the campaigns that use a segment. Audit: the
+  segment id is part of `campaign.created` and `campaign.updated` (ids only).
+- **Screens:** an **Audience** choice in the campaign form (locked, but still sent unchanged, while the campaign runs;
+  an archived audience stays in the list, marked), an **Audience** card on the campaign page with the segment's
+  numbers (who can be written to, who is left out and why), an Audience column and a "campaigns using one segment"
+  filter in the list, and a **Campaigns using this segment** link on the segment page. Managers only.
+- **Not done:** requiring an audience before a campaign can start, refusing to archive a segment that a running
+  campaign uses (it is allowed on purpose: the campaign keeps working), and any sending.
+
+Tests: `backend/tests/db/test_campaign_segments_api.py` (17), `frontend/src/lib/campaign-segments.test.tsx` (24) and
+`frontend/e2e/campaign-segments.spec.ts` (2).
+
+## Sprint 2b: the segment screens (2026-12-01)
+
+For sales managers and administrators (`marketing:write`); agents, support staff and customers are refused (the
+pages show "you don't have access", the API answers 403). Entry point: the **Audience segments** card on the
+Marketing dashboard.
+
+- `/marketing/segments` - the list with two tabs, **Segments** and **Archived** (the API option
+  `archived_only=true` returns archived segments only; `include_archived` still means both). Each row shows the
+  conditions in words, leaving out the first line that is true for everyone (address + consent).
+- `/marketing/segments/new` and `/{id}/edit` - name, description and the four fixed conditions: preferred language
+  (up to five), owner (only people who can own contacts), primary contacts only, and account / no account.
+  **There is no consent field** - the rule cannot be switched off. **Count who this reaches** asks the API for numbers
+  without saving anything. It is a button handler, not a form action, so typed values are never reset, and the numbers
+  disappear the moment any field changes (a count that arrives late is ignored), so they never describe other conditions.
+- `/marketing/segments/{id}` - the conditions, the numbers (who can be written to, how many match, and who is left out
+  and why: no address, not asked yet, said no) and the Edit / Archive buttons. An archived segment shows a badge, no
+  buttons, and its edit page says it can no longer be changed. Descriptions are plain text.
+
+Server Actions send only the documented fields; the conditions come from one function that can build only the four
+documented keys, so a form can never send `email_consent` or `tenant_id`.
+
+Tests: `frontend/src/lib/segments.test.tsx` (51), `frontend/e2e/segments.spec.ts` (adds four fictional Dutch-speaking
+contacts - agreed, not asked, opted out, agreed without an address - and checks that exactly one more person is
+reached), and one new backend test for `archived_only`.
 
 ## Not in Sprint 1
 

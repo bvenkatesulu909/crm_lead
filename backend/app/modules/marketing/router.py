@@ -16,6 +16,7 @@ from app.core.db import get_db_session
 from app.core.errors import problem_responses
 from app.modules.identity.api import require_any_permission
 from app.modules.marketing import rules, service
+from app.modules.marketing.models import Campaign
 from app.modules.marketing.schemas import (
     CampaignCreate,
     CampaignPage,
@@ -30,6 +31,30 @@ router = APIRouter(prefix="/marketing", tags=["marketing"])
 Db = Annotated[Session, Depends(get_db_session)]
 Reader = Annotated[Principal, Depends(require_any_permission(Permission.MARKETING_READ))]
 Writer = Annotated[Principal, Depends(require_any_permission(Permission.MARKETING_WRITE))]
+
+
+def _read(
+    item: Campaign, labels: dict[uuid.UUID, tuple[str, bool]], principal: Principal
+) -> CampaignRead:
+    """The campaign with its segment's name - only for people who may change campaigns."""
+    read = CampaignRead.model_validate(item)
+    label = labels.get(item.segment_id) if item.segment_id is not None else None
+    if label is None:
+        # Sales agents (and a segment that cannot be found) get no audience information at all.
+        return read.model_copy(
+            update={"segment_id": None, "segment_name": None, "segment_archived": False}
+        )
+    return read.model_copy(
+        update={
+            "segment_id": item.segment_id,
+            "segment_name": label[0],
+            "segment_archived": label[1],
+        }
+    )
+
+
+def _one(session: Session, principal: Principal, item: Campaign) -> CampaignRead:
+    return _read(item, service.segment_labels(session, principal, [item]), principal)
 
 
 @router.get("/summary", summary="Campaign counts for the Marketing dashboard")
@@ -53,6 +78,7 @@ def list_campaigns(
     channel: Annotated[str | None, Query(max_length=30)] = None,
     q: Annotated[str | None, Query(max_length=120)] = None,
     include_archived: bool = False,
+    segment_id: uuid.UUID | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> CampaignPage:
@@ -63,11 +89,13 @@ def list_campaigns(
         channel=channel,
         text=q,
         include_archived=include_archived,
+        segment_id=segment_id,
         limit=limit,
         offset=offset,
     )
+    labels = service.segment_labels(session, principal, items)
     return CampaignPage(
-        items=[CampaignRead.model_validate(i) for i in items],
+        items=[_read(i, labels, principal) for i in items],
         total=total,
         limit=limit,
         offset=offset,
@@ -89,14 +117,15 @@ def create_campaign(body: CampaignCreate, principal: Writer, session: Db) -> Cam
         channel=body.channel,
         start_date=body.start_date,
         end_date=body.end_date,
+        segment_id=body.segment_id,
     )
     session.commit()
-    return CampaignRead.model_validate(item)
+    return _one(session, principal, item)
 
 
 @router.get("/campaigns/{campaign_id}", summary="One campaign", responses=problem_responses(404))
 def get_campaign(campaign_id: uuid.UUID, principal: Reader, session: Db) -> CampaignRead:
-    return CampaignRead.model_validate(service.get_campaign(session, principal, campaign_id))
+    return _one(session, principal, service.get_campaign(session, principal, campaign_id))
 
 
 @router.patch(
@@ -116,7 +145,7 @@ def update_campaign(
         clear=body.clear,
     )
     session.commit()
-    return CampaignRead.model_validate(item)
+    return _one(session, principal, item)
 
 
 @router.post(
@@ -131,4 +160,4 @@ def change_status(
         session, principal, campaign_id, version=body.version, status=body.status
     )
     session.commit()
-    return CampaignRead.model_validate(item)
+    return _one(session, principal, item)

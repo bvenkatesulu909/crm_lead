@@ -78,6 +78,9 @@ function campaign(changes: Partial<Campaign> = {}): Campaign {
     end_date: null,
     created_by: "u1",
     archived_at: null,
+    segment_id: null,
+    segment_name: null,
+    segment_archived: false,
     version: 4,
     created_at: "2026-11-01T09:00:00Z",
     updated_at: "2026-11-02T09:00:00Z",
@@ -97,6 +100,10 @@ function summary(
 
 function page(items: Campaign[] = [campaign()]) {
   return { items, total: items.length, limit: 25, offset: 0 };
+}
+
+function segments() {
+  return { items: [], total: 0, limit: 100, offset: 0 };
 }
 
 function form(values: Record<string, string>) {
@@ -253,6 +260,7 @@ describe("the campaign form rules", () => {
     name: "Diwali",
     description: "",
     channel: "email",
+    segment_id: "",
     start_date: "",
     end_date: "",
   };
@@ -263,6 +271,7 @@ describe("the campaign form rules", () => {
       name: "Diwali",
       description: null,
       channel: "email",
+      segment_id: null,
       start_date: null,
       end_date: null,
     });
@@ -326,6 +335,7 @@ describe("createCampaign", () => {
       channel: "email",
       start_date: "2026-11-01",
       end_date: null,
+      segment_id: null,
     });
   });
 
@@ -371,7 +381,7 @@ describe("updateCampaign", () => {
       name: "Renamed",
       channel: "email",
       start_date: "2026-11-01",
-      clear: ["description", "end_date"],
+      clear: ["description", "end_date", "segment_id"],
     });
   });
 
@@ -442,6 +452,7 @@ describe("CampaignForm", () => {
         action={async (s) => s}
         initialState={initialFormState}
         channels={CHANNELS}
+        segments={[]}
         cancelHref="/marketing/campaigns"
         submitLabel="Create draft"
       />,
@@ -480,6 +491,7 @@ describe("CampaignForm", () => {
         action={async () => refused}
         initialState={initialFormState}
         channels={CHANNELS}
+        segments={[]}
         cancelHref="/marketing/campaigns"
         submitLabel="Create draft"
       />,
@@ -499,13 +511,16 @@ describe("CampaignForm", () => {
         initialState={initialFormState}
         campaign={campaign({ status: "active" })}
         channels={CHANNELS}
+        segments={[]}
         cancelHref="/x"
         submitLabel="Save changes"
       />,
     );
     expect(screen.getByLabelText("Channel")).toBeDisabled();
     expect(
-      screen.getByText(/can only change while the campaign is a draft/),
+      screen.getByText(
+        /The channel can only change while the campaign is a draft/,
+      ),
     ).toBeInTheDocument();
   });
 
@@ -516,6 +531,7 @@ describe("CampaignForm", () => {
         initialState={initialFormState}
         campaign={campaign()}
         channels={CHANNELS}
+        segments={[]}
         cancelHref="/x"
         submitLabel="Save changes"
       />,
@@ -751,7 +767,10 @@ describe("the new campaign page", () => {
 
   it("shows the form with the channels from the API", async () => {
     getMe.mockResolvedValue(MANAGER);
-    serve({ "/marketing/summary": summary() });
+    serve({
+      "/marketing/summary": summary(),
+      "/marketing/segments": segments(),
+    });
     render(await NewCampaignPage());
     expect(screen.getByLabelText("Name")).toBeInTheDocument();
     expect(
@@ -846,6 +865,7 @@ describe("the edit page", () => {
     serve({
       "/marketing/campaigns/": campaign({ status: "completed" }),
       "/marketing/summary": summary(),
+      "/marketing/segments": segments(),
     });
     render(await EditCampaignPage(withId(ID)));
     expect(
@@ -859,6 +879,7 @@ describe("the edit page", () => {
     serve({
       "/marketing/campaigns/": campaign(),
       "/marketing/summary": summary(),
+      "/marketing/segments": segments(),
     });
     render(await EditCampaignPage(withId(ID)));
     expect(screen.getByLabelText("Name")).toHaveValue("Diwali offer");

@@ -23,11 +23,14 @@ def list_page(
     tenant_id: uuid.UUID,
     *,
     include_archived: bool,
+    archived_only: bool = False,
     limit: int,
     offset: int,
 ) -> tuple[list[Segment], int]:
     base = select(Segment).where(Segment.tenant_id == tenant_id)
-    if not include_archived:
+    if archived_only:
+        base = base.where(Segment.archived_at.is_not(None))
+    elif not include_archived:
         base = base.where(Segment.archived_at.is_(None))
     total = int(session.scalar(select(func.count()).select_from(base.subquery())) or 0)
     rows = session.scalars(

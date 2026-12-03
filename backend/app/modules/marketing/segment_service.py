@@ -122,6 +122,7 @@ def list_segments(
     principal: Principal,
     *,
     include_archived: bool = False,
+    archived_only: bool = False,
     limit: int = 25,
     offset: int = 0,
 ) -> tuple[list[Segment], int]:
@@ -130,6 +131,7 @@ def list_segments(
         session,
         tenant_id,
         include_archived=include_archived,
+        archived_only=archived_only,
         limit=max(1, min(limit, MAX_PAGE)),
         offset=max(0, offset),
     )

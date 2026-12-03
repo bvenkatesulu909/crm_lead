@@ -5,6 +5,7 @@ import { Card, ErrorAlert, Forbidden, PageHeader } from "@/components/ui";
 import { toErrorInfo } from "@/lib/api-error";
 import { initialFormState } from "@/lib/form-state";
 import type { CampaignSummary } from "@/lib/marketing";
+import type { SegmentPage } from "@/lib/segments";
 import { canWriteMarketing } from "@/lib/permissions";
 import { apiFetch, getMe } from "@/lib/server/api";
 
@@ -16,8 +17,12 @@ export default async function NewCampaignPage() {
   const me = await getMe();
   if (!canWriteMarketing(me)) return <Forbidden />;
   let summary: CampaignSummary;
+  let segments: SegmentPage;
   try {
-    summary = await apiFetch<CampaignSummary>("/marketing/summary");
+    [summary, segments] = await Promise.all([
+      apiFetch<CampaignSummary>("/marketing/summary"),
+      apiFetch<SegmentPage>("/marketing/segments?limit=100"),
+    ]);
   } catch (error) {
     return (
       <ErrorAlert
@@ -37,6 +42,7 @@ export default async function NewCampaignPage() {
           action={createCampaign}
           initialState={initialFormState}
           channels={summary.channels}
+          segments={segments.items.map((s) => ({ id: s.id, name: s.name }))}
           cancelHref="/marketing/campaigns"
           submitLabel="Create draft"
         />

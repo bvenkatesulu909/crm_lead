@@ -28,6 +28,7 @@ import { apiFetch, getMe } from "@/lib/server/api";
 export const metadata: Metadata = { title: "Campaigns" };
 
 const PAGE_SIZE = 25;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const field =
   "mt-1 block w-full rounded-md border-0 bg-white px-3 py-2 text-sm text-slate-900 ring-1 ring-inset ring-slate-300 focus:ring-2 focus:ring-brand-600";
 
@@ -51,6 +52,9 @@ export default async function CampaignsPage({
   const channel = /^[a-z_]{2,30}$/.test(one(raw.channel))
     ? one(raw.channel)
     : "";
+  // Campaigns that use one segment: for people who may see segments (agents never filter by one).
+  const segment =
+    manager && UUID.test(one(raw.segment)) ? one(raw.segment) : "";
   const pageNumber = Math.min(
     Math.max(Number.parseInt(one(raw.page), 10) || 1, 1),
     5000,
@@ -62,6 +66,7 @@ export default async function CampaignsPage({
   if (q) query.set("q", q);
   if (status) query.set("status", status);
   if (channel) query.set("channel", channel);
+  if (segment) query.set("segment_id", segment);
 
   let data: CampaignPage;
   let summary: CampaignSummary;
@@ -84,10 +89,11 @@ export default async function CampaignsPage({
     if (q) p.set("q", q);
     if (status) p.set("status", status);
     if (channel) p.set("channel", channel);
+    if (segment) p.set("segment", segment);
     if (page > 1) p.set("page", String(page));
     return p.toString() ? `/marketing/campaigns?${p}` : "/marketing/campaigns";
   };
-  const filtered = Boolean(q || status || channel);
+  const filtered = Boolean(q || status || channel || segment);
 
   return (
     <>
@@ -107,6 +113,14 @@ export default async function CampaignsPage({
           manager && <ButtonLink href="/marketing/campaigns/new">New campaign</ButtonLink>
         }
       />
+      {segment && (
+        <p className="mb-4 text-sm text-slate-700">
+          Showing the campaigns that use one segment.{" "}
+          <Link href="/marketing/campaigns" className="font-medium text-brand-700 hover:underline">
+            Show all campaigns
+          </Link>
+        </p>
+      )}
       <Card>
         <form role="search" aria-label="Filter campaigns" className="grid gap-4 px-5 py-4 sm:grid-cols-[2fr_1fr_1fr_auto]">
           <div>
@@ -152,6 +166,7 @@ export default async function CampaignsPage({
                     <th scope="col" className="px-5 py-3">Status</th>
                     <th scope="col" className="hidden px-5 py-3 md:table-cell">Channel</th>
                     <th scope="col" className="hidden px-5 py-3 lg:table-cell">Period</th>
+                    {manager && <th scope="col" className="hidden px-5 py-3 xl:table-cell">Audience</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -163,6 +178,11 @@ export default async function CampaignsPage({
                       <td className="px-5 py-3"><CampaignStatusBadge status={c.status} /></td>
                       <td className="hidden px-5 py-3 text-slate-700 md:table-cell">{channelLabel(c.channel)}</td>
                       <td className="hidden px-5 py-3 text-slate-700 lg:table-cell">{campaignPeriod(c, formatDate)}</td>
+                      {manager && (
+                        <td className="hidden px-5 py-3 text-slate-700 xl:table-cell">
+                          {c.segment_name ? `${c.segment_name}${c.segment_archived ? " (archived)" : ""}` : "—"}
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>

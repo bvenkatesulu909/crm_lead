@@ -17,11 +17,14 @@ import {
  * ("coming soon"); the list comes from the API, which also refuses them. Display only: the API
  * checks every rule again. A typed value is kept when the server refuses the form.
  */
+export type SegmentOption = { id: string; name: string };
+
 export function CampaignForm({
   action,
   initialState,
   campaign,
   channels,
+  segments,
   cancelHref,
   submitLabel,
 }: {
@@ -30,6 +33,8 @@ export function CampaignForm({
   /** Present when editing. */
   campaign?: Campaign;
   channels: CampaignChannel[];
+  /** The live segments a campaign may be given as its audience. */
+  segments: SegmentOption[];
   cancelHref: string;
   submitLabel: string;
 }) {
@@ -72,6 +77,17 @@ export function CampaignForm({
             )}
           </DialogField>
           {channelLocked && <input type="hidden" name="channel" value={campaign?.channel} />}
+        </div>
+        <div className="sm:col-span-2">
+          <DialogField id="campaign-segment" label="Audience" optional error={e.segment_id} hint={channelLocked ? "The audience can only change while the campaign is a draft or scheduled." : "A saved segment of contacts. Only people who agreed to e-mail are ever reached."}>
+            {(p) => (
+              <select name="segment_id" disabled={channelLocked} defaultValue={text("segment_id", campaign?.segment_id)} {...p}>
+                <option value="">No audience yet</option>
+                {segments.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
+            )}
+          </DialogField>
+          {channelLocked && <input type="hidden" name="segment_id" value={campaign?.segment_id ?? ""} />}
         </div>
         <DialogField id="campaign-start" label="Start date" optional error={e.start_date} hint="Needed before the campaign can be scheduled.">
           {(p) => <input type="date" name="start_date" defaultValue={text("start_date", campaign?.start_date)} {...p} />}

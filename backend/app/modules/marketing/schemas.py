@@ -17,6 +17,7 @@ class CampaignCreate(BaseModel):
     channel: str = Field(default="email", max_length=60)
     start_date: date | None = None
     end_date: date | None = None
+    segment_id: uuid.UUID | None = None
 
 
 class CampaignUpdate(BaseModel):
@@ -28,8 +29,9 @@ class CampaignUpdate(BaseModel):
     channel: str | None = Field(default=None, max_length=60)
     start_date: date | None = None
     end_date: date | None = None
-    # The description and the dates may be emptied on purpose: name the fields here.
-    clear: list[str] = Field(default_factory=list, max_length=3)
+    segment_id: uuid.UUID | None = None
+    # The description, the dates and the segment may be emptied on purpose: name the fields here.
+    clear: list[str] = Field(default_factory=list, max_length=4)
 
 
 class CampaignStatusChange(BaseModel):
@@ -54,6 +56,11 @@ class CampaignRead(BaseModel):
     version: int
     created_at: datetime
     updated_at: datetime
+    # The audience. Only people who may change campaigns get these three; for everyone else
+    # (sales agents) they are always empty, so an agent never learns a segment's name.
+    segment_id: uuid.UUID | None = None
+    segment_name: str | None = None
+    segment_archived: bool = False
 
 
 class CampaignPage(BaseModel):

@@ -28,6 +28,10 @@ export type Campaign = {
   version: number;
   created_at: string;
   updated_at: string;
+  /** The audience. Empty for sales agents (they never see segments) and when none is chosen. */
+  segment_id: string | null;
+  segment_name: string | null;
+  segment_archived: boolean;
 };
 
 export type CampaignPage = {

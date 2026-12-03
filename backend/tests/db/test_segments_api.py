@@ -146,6 +146,25 @@ def test_archive_frees_the_name_and_hides_the_segment_from_the_list(api, auth) -
     made(api, auth)  # the same name can be used again
 
 
+def test_the_list_can_show_only_the_archived_ones(api, auth) -> None:
+    live = made(api, auth, name="Live one")
+    old = made(api, auth, name="Old one")
+    ok(api.post(f"{URL}/{old['id']}/archive", json={"version": 1}, headers=auth("alpha.manager")))
+    only = ok(api.get(f"{URL}?archived_only=true", headers=auth("alpha.manager")))
+    assert [i["id"] for i in only["items"]] == [old["id"]]
+    assert only["total"] == 1
+    # The default is still the live ones, and "include_archived" still means both.
+    assert [i["id"] for i in ok(api.get(URL, headers=auth("alpha.manager")))["items"]] == [
+        live["id"]
+    ]
+    both = ok(api.get(f"{URL}?include_archived=true", headers=auth("alpha.manager")))
+    assert both["total"] == 2
+    # Agents get nothing, whatever they ask for.
+    assert api.get(f"{URL}?archived_only=true", headers=auth("alpha.agent1")).status_code == 403
+    # Another organisation sees none of them.
+    assert ok(api.get(f"{URL}?archived_only=true", headers=auth("beta.admin")))["total"] == 0
+
+
 # --- the counts ------------------------------------------------------------------------------
 
 

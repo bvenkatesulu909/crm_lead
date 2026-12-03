@@ -11,6 +11,7 @@ import {
   type Campaign,
   type CampaignSummary,
 } from "@/lib/marketing";
+import type { SegmentPage } from "@/lib/segments";
 import { canWriteMarketing } from "@/lib/permissions";
 import { apiFetch, getMe } from "@/lib/server/api";
 
@@ -29,10 +30,12 @@ export default async function EditCampaignPage({
   if (!canWriteMarketing(me)) return <Forbidden />;
   let campaign: Campaign;
   let summary: CampaignSummary;
+  let segments: SegmentPage;
   try {
-    [campaign, summary] = await Promise.all([
+    [campaign, summary, segments] = await Promise.all([
       apiFetch<Campaign>(`/marketing/campaigns/${id}`),
       apiFetch<CampaignSummary>("/marketing/summary"),
+      apiFetch<SegmentPage>("/marketing/segments?limit=100"),
     ]);
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) notFound();
@@ -54,6 +57,14 @@ export default async function EditCampaignPage({
         </p>
       </Card>
     );
+  const options = segments.items.map((s) => ({ id: s.id, name: s.name }));
+  // A segment that was archived after it was attached is still the campaign's audience: keep it
+  // in the list (marked), so saving the form does not silently drop it.
+  if (campaign.segment_id && !options.some((o) => o.id === campaign.segment_id))
+    options.push({
+      id: campaign.segment_id,
+      name: `${campaign.segment_name ?? "Segment"} (archived)`,
+    });
   return (
     <>
       <PageHeader title="Edit campaign" description={campaign.name} />
@@ -63,6 +74,7 @@ export default async function EditCampaignPage({
           initialState={initialFormState}
           campaign={campaign}
           channels={summary.channels}
+          segments={options}
           cancelHref={`/marketing/campaigns/${campaign.id}`}
           submitLabel="Save changes"
         />

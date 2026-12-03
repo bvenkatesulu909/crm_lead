@@ -5,6 +5,7 @@ import { z } from "zod";
  * checks everything again (the server never trusts the browser).
  */
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Characters that are invisible or control codes (the API refuses them too).
 const HIDDEN = new RegExp(
   "[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2064\ufeff]",
@@ -32,6 +33,14 @@ export const campaignSchema = z
       .refine((v) => !HIDDEN.test(v), "The description has a hidden character.")
       .transform((v) => (v === "" ? null : v)),
     channel: z.string().trim().min(1, "Choose a channel."),
+    segment_id: z
+      .string()
+      .trim()
+      .refine(
+        (v) => v === "" || UUID.test(v),
+        "Choose a segment from the list.",
+      )
+      .transform((v) => (v === "" ? null : v)),
     start_date: optionalDate("Enter the start date."),
     end_date: optionalDate("Enter the end date."),
   })

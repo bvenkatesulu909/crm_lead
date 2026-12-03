@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 
 import { CampaignActions } from "@/components/campaign-actions";
 import { CampaignStatusBadge } from "@/components/campaign-view";
+import { AudienceSummary } from "@/components/segment-views";
 import { Card, Forbidden, SuccessAlert } from "@/components/ui";
 import { ApiError } from "@/lib/api-error";
 import { formatDate, formatDateTime } from "@/lib/format";
@@ -12,6 +13,7 @@ import {
   CAMPAIGN_STATUS_HINTS,
   campaignPeriod,
   channelLabel,
+  isEditable,
   type Campaign,
   type CampaignStatus,
 } from "@/lib/marketing";
@@ -20,6 +22,7 @@ import {
   canReadMarketing,
   canWriteMarketing,
 } from "@/lib/permissions";
+import type { Segment } from "@/lib/segments";
 import { apiFetch, getMe } from "@/lib/server/api";
 
 import { campaignStep } from "../../actions";
@@ -72,6 +75,14 @@ export default async function CampaignPage({
     archived: step("archived"),
   };
 
+  // The audience's numbers, for people who may change campaigns. The campaign page still works
+  // when they cannot be loaded (for example the segment was archived: the API still answers).
+  const audience =
+    can.write && campaign.segment_id
+      ? await apiFetch<Segment>(
+          `/marketing/segments/${campaign.segment_id}`,
+        ).catch(() => null)
+      : null;
   const details: [string, ReactNode][] = [
     ["Channel", channelLabel(campaign.channel)],
     ["Period", campaignPeriod(campaign, formatDate)],
@@ -128,6 +139,29 @@ export default async function CampaignPage({
             ))}
           </dl>
         </Card>
+        {can.write && (
+          <Card className="p-5 lg:col-span-2">
+            <h2 className="mb-3 text-base font-semibold text-slate-900">Audience</h2>
+            {campaign.segment_id ? (
+              <div className="space-y-4 text-sm">
+                <p>
+                  <Link href={`/marketing/segments/${campaign.segment_id}`} className="font-medium text-brand-700 hover:underline">
+                    {campaign.segment_name ?? "Segment"}
+                  </Link>
+                  {campaign.segment_archived && <span className="ml-2 rounded-full bg-slate-200 px-2 py-0.5 text-xs text-slate-600">Archived</span>}
+                </p>
+                {audience?.audience && <AudienceSummary counts={audience.audience} title="Who this campaign would reach" />}
+              </div>
+            ) : (
+              <p className="text-sm text-slate-600">
+                No audience chosen yet.{" "}
+                {isEditable(campaign.status) && (
+                  <Link href={`/marketing/campaigns/${campaign.id}/edit`} className="font-medium text-brand-700 hover:underline">Choose a segment</Link>
+                )}
+              </p>
+            )}
+          </Card>
+        )}
       </div>
     </>
   ); // prettier-ignore

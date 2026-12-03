@@ -29,7 +29,7 @@ from tests.db.conftest import bind_principal
 from tests.db.test_approvals import ROLES, alpha, principal_for
 from tests.db.test_quotes_api import World, world
 
-NOW = datetime(2026, 11, 22, 10, 0, tzinfo=UTC)
+NOW = datetime.now(UTC)  # usage is booked in the real month; a fixed date breaks at month change
 WORST = 8000 + 1024  # input cap + assistant_max_tokens: what one account can use at most
 
 

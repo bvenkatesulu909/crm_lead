@@ -18,6 +18,18 @@
 		-Server
 	}
 	encode zstd gzip
+
+	# The proxy's own error answers (a 429 from the request limits, a 502 while the API restarts)
+	# skip the headers above, so they are said again here.
+	handle_errors {
+		header {
+			Strict-Transport-Security "max-age=31536000; includeSubDomains"
+			X-Content-Type-Options nosniff
+			Referrer-Policy no-referrer
+			-Server
+		}
+		respond "{err.status_code} {err.status_text}"
+	}
 }
 
 # --- the API -------------------------------------------------------------------------------
@@ -34,6 +46,45 @@
 	# The app accepts files up to 20 MB; the rest is the form around the file.
 	request_body {
 		max_size 25MB
+	}
+
+	# Request limits per visitor address (docs/edge-rate-limits.md): beyond them the answer is 429
+	# with Retry-After. The web app calls the API from its host's few addresses, so signed-in staff
+	# only ever meet the high ceiling. disable_metrics: the module would label them with addresses.
+	rate_limit {
+		# No token at all: scanners and floods. Not health, the website chat (it has its own
+		# limits per visitor) or the payment webhook (below).
+		zone anonymous {
+			match {
+				not header Authorization *
+				not path /api/v1/health /api/v1/health/* /api/v1/public/* /api/v1/integrations/razorpay/*
+			}
+			key {remote_host}
+			ipv6_prefix 64
+			events 60
+			window 1m
+		}
+		zone webhook {
+			match {
+				path /api/v1/integrations/razorpay/*
+			}
+			key {remote_host}
+			ipv6_prefix 64
+			events 120
+			window 1m
+		}
+		# 500 in 10 seconds, not 3000 a minute: the proxy keeps one timestamp per allowed request
+		# and address in memory, and it has little of it.
+		zone ceiling_api {
+			match {
+				not path /api/v1/health /api/v1/health/*
+			}
+			key {remote_host}
+			ipv6_prefix 64
+			events 500
+			window 10s
+		}
+		disable_metrics
 	}
 
 	reverse_proxy api:8000
@@ -53,6 +104,40 @@
 		not remote_ip {$ADMIN_ALLOWED_IPS:127.0.0.1}
 	}
 	respond @closed 403
+
+	# Request limits per visitor address (docs/edge-rate-limits.md). Only the forms a person's own
+	# browser sends are strict. The token address is called by the web app's server for ALL staff,
+	# so it only meets the ceiling.
+	rate_limit {
+		# "Forgot password": every one of these can send a real e-mail.
+		zone reset {
+			match {
+				method POST
+				path /realms/*/login-actions/reset-credentials*
+			}
+			key {remote_host}
+			ipv6_prefix 64
+			events 5
+			window 10m
+		}
+		zone signin {
+			match {
+				method POST
+				path /realms/*/login-actions/*
+			}
+			key {remote_host}
+			ipv6_prefix 64
+			events 30
+			window 1m
+		}
+		zone ceiling_login {
+			key {remote_host}
+			ipv6_prefix 64
+			events 500
+			window 10s
+		}
+		disable_metrics
+	}
 
 	# Keycloak 26.6+ trusts X-Forwarded-Prefix along with X-Forwarded-*: never take it from a visitor.
 	reverse_proxy keycloak:8080 {

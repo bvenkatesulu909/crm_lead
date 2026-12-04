@@ -146,6 +146,39 @@ dc up -d --no-deps --force-recreate caddy > /dev/null 2>&1
 wait_for_proxy
 expect "closed again after the list is emptied" "403" "$(code login "https://$LOGIN_HOST:$HTTPS/admin/")"
 
+echo "Request limits (docs/edge-rate-limits.md):"
+# Many requests over one connection: curl expands [1-n] itself. Prints one status per request.
+burst() { "$1" -o /dev/null -w '%{http_code}\n' -X "$2" "$3?i=[1-$4]" 2> /dev/null || true; }
+limited() { printf '%s\n' "$1" | grep -c '^429$' || true; }
+some_limited() { # some_limited "what" "statuses"
+  if [ "$(limited "$2")" -gt 0 ]; then say PASS "$1 ($(limited "$2") answered 429)"; else say FAIL "$1: never 429"; failures=$((failures + 1)); fi
+}
+never_limited() { expect "$1" "0" "$(limited "$2")"; }
+not_429() { if [ "$2" != "429" ] && [ "$2" != "000" ]; then say PASS "$1 ($2)"; else say FAIL "$1: got $2"; failures=$((failures + 1)); fi; }
+
+API="https://$API_HOST:$HTTPS"
+REALM="https://$LOGIN_HOST:$HTTPS/realms/crm"
+dc up -d --no-deps --force-recreate caddy > /dev/null 2>&1 # start counting from nothing
+wait_for_proxy
+
+never_limited "health is never limited (600 quick checks)" "$(burst api GET "$API/api/v1/health" 600)"
+some_limited "requests without a token are limited" "$(burst api GET "$API/api/v1/leads" 70)"
+refusal=$(api -D - -o /dev/null "$API/api/v1/leads" | tr -d '\r')
+contains "the refusal says when to retry" "Retry-After" "$refusal"
+contains "the refusal keeps Strict-Transport-Security" "Strict-Transport-Security" "$refusal"
+if printf '%s' "$refusal" | grep -qi '^server:'; then say FAIL "the refusal sends the Server header"; failures=$((failures + 1)); else say PASS "the refusal has no Server header"; fi
+expect "meanwhile a request with a token still reaches the API" "401" "$(code api "${auth[@]}" "$API/api/v1/leads")"
+not_429 "meanwhile the website chat is not caught by that limit" "$(code api -X POST "$API/api/v1/public/chat")"
+not_429 "meanwhile the payment webhook is not caught by that limit" "$(code api -X POST "$API/api/v1/integrations/razorpay/webhook")"
+some_limited "the payment webhook has its own limit" "$(burst api POST "$API/api/v1/integrations/razorpay/webhook" 130)"
+
+reset=$(burst login POST "$REALM/login-actions/reset-credentials" 8)
+expect "forgot-password: the first 5 pass, the rest are refused" "3" "$(limited "$reset")"
+some_limited "sign-in form submissions are limited" "$(burst login POST "$REALM/login-actions/authenticate" 40)"
+not_429 "meanwhile the sign-in page still opens" "$(code login "$REALM/login-actions/authenticate")"
+never_limited "meanwhile the token address stays open (all staff share it)" "$(burst login POST "$REALM/protocol/openid-connect/token" 60)"
+some_limited "the sign-in host has a ceiling" "$(burst login GET "$REALM/.well-known/openid-configuration" 600)"
+
 echo
 if [ "$failures" -eq 0 ]; then
   echo "SMOKE TEST PASSED"

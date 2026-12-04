@@ -197,7 +197,8 @@ for the old code, and, only if the old code cannot run on the new database, rest
 | File | What it is |
 |---|---|
 | `docker-compose.yml` | The services; project name `crm-lead-onehost` (never the development stack's) |
-| `Caddyfile` | HTTPS, security headers, the two names, metrics hidden, admin console closed |
+| `Caddyfile` | HTTPS, security headers, the two names, metrics hidden, admin console closed, request limits |
+| `caddy/Dockerfile` | The proxy image: Caddy plus the request-limit module, both pinned (`docs/edge-rate-limits.md`) |
 | `postgres/init/` | First start only: roles, the `crm` and `keycloak` databases, pgvector |
 | `.env.example` | The template; the real `.env` is git-ignored |
 | `bin/make_env.py` | Writes `.env` with fresh random secrets |
@@ -213,4 +214,4 @@ for the old code, and, only if the old code cannot run on the new database, rest
 | `bin/server-check.sh` | Looks at the machine (firewall, SSH, updates, ports, backups, disk); changes nothing |
 | `rehearsal/docker-compose.rehearsal.yml` | **Never for a real server.** Starts the whole stack on a PC |
 | `rehearsal/tls.caddy` | **Never for a real server.** A throwaway certificate authority for the rehearsal |
-| `rehearsal/smoke.sh` | **Never for a real server.** 22 checks through the proxy over HTTPS |
+| `rehearsal/smoke.sh` | **Never for a real server.** 35 checks through the proxy over HTTPS |

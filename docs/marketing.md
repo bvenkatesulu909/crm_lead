@@ -237,6 +237,37 @@ Tests (2026-12-04): backend 8 new API tests (+ the 26 of MK1a); Vitest 39 new in
 the migration database address, and the API running with the same secret). The journey found one
 real fault unit tests could not: the list page handed an inline function to a client component.
 
+## MK4a: the sending core (2026-12-04)
+
+The first, safe part of the sending engine (roadmap MK4). **Nothing is sent yet**: there is no
+job, no queue and no screen. Three building blocks, each tested alone:
+
+- **`marketing/sending_rules.py` (pure):** quiet hours in India time (default 21:00 to 08:00,
+  running over midnight; start equal to end = none) and when sending may resume; the allowance of
+  a batch (never past the hourly or the daily limit, never negative); the two unsubscribe
+  addresses (the page a person opens, the one-click address mail programs call); the
+  `List-Unsubscribe` + `List-Unsubscribe-Post: List-Unsubscribe=One-Click` headers (RFC 8058);
+  and the footer with the sender's postal address and the unsubscribe link. A web address with a
+  space, bracket, quote or line break is refused (header injection), and a campaign **without a
+  postal address is refused** rather than sent without a footer.
+- **`marketing/send_gate.py` (database):** the check for ONE person just before their e-mail.
+  Everything is read again at that moment, never trusted from when the campaign was made. A person
+  is sent to only if ALL agree: a usable address, "granted" on their record, "granted" as the
+  newest consent-ledger answer, and no active suppression. The reasons are `no_record`,
+  `no_email`, `consent_unknown`, `consent_withdrawn`, `suppressed`. The record and the ledger must
+  both say yes, so a mismatch between them blocks the e-mail (the safe direction).
+- **`core/mail.py`:** `Mail` can carry extra headers, but only `List-Unsubscribe` and
+  `List-Unsubscribe-Post`; any other name (Bcc, From, anything) is refused.
+
+Settings: `CRM_MARKETING_HOURLY_LIMIT` (200), `CRM_MARKETING_DAILY_LIMIT` (1000),
+`CRM_MARKETING_QUIET_START_HOUR` (21), `CRM_MARKETING_QUIET_END_HOUR` (8).
+
+Next (MK4b onwards): freeze the audience into members and queue one message each, the worker job
+(batch, idempotent, pause / resume / cancel), the footer's address from Branding, and a real run
+into Mailpit. MK4 also needs the campaign states and the approval of MK3.
+
+Tests (2026-12-04): 40 pure + 16 database tests; 7 of 7 deliberate breaks caught.
+
 ## Not in Sprint 1
 
 Sending anything, templates (they will come from the Communication Center, ADR 0012),

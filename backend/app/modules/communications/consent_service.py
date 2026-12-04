@@ -136,6 +136,11 @@ def is_suppressed(session: Session, tenant_id: uuid.UUID, address: str) -> bool:
     )
 
 
+def is_usable_address(address: str) -> bool:
+    """True when the text is an address the suppression list can compare."""
+    return bool(unsubscribe_rules.normalise_address(address))
+
+
 def suppress(
     session: Session,
     *,

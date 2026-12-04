@@ -250,6 +250,13 @@ class Settings(BaseSettings):
     # How long a signed link stays valid (days). Long on purpose: people unsubscribe from old mail.
     unsubscribe_link_days: int = Field(default=730, ge=1, le=3_650)
 
+    # Marketing sending (ADR 0043, MK4): how much one organisation may send, and when. Quiet hours
+    # are India time; a start equal to the end means no quiet hours.
+    marketing_hourly_limit: int = Field(default=200, ge=1, le=100_000)
+    marketing_daily_limit: int = Field(default=1_000, ge=1, le=1_000_000)
+    marketing_quiet_start_hour: int = Field(default=21, ge=0, le=23)
+    marketing_quiet_end_hour: int = Field(default=8, ge=0, le=23)
+
     # UPI payments through Razorpay payment links (ADR 0031). ``off`` (the default) means no
     # provider: links can't be created and the webhook refuses everything. ``fake`` runs the whole
     # flow inside the CRM with no network (tests, demos; refused in production). ``test`` uses

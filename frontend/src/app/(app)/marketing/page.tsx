@@ -21,7 +21,11 @@ import {
   type CampaignPage,
   type CampaignSummary,
 } from "@/lib/marketing";
-import { canReadMarketing, canWriteMarketing } from "@/lib/permissions";
+import {
+  canArchiveMarketing,
+  canReadMarketing,
+  canWriteMarketing,
+} from "@/lib/permissions";
 import { apiFetch, getMe } from "@/lib/server/api";
 
 export const metadata: Metadata = { title: "Marketing" };
@@ -30,6 +34,7 @@ export default async function MarketingPage() {
   const me = await getMe();
   if (!canReadMarketing(me)) return <Forbidden />;
   const manager = canWriteMarketing(me);
+  const admin = canArchiveMarketing(me);
 
   let summary: CampaignSummary;
   let recent: CampaignPage;
@@ -165,6 +170,19 @@ export default async function MarketingPage() {
                 </p>
               </div>
               <ButtonLink href="/marketing/segments" variant="secondary">Open segments</ButtonLink>
+            </div>
+          </Card>
+        )}
+        {admin && (
+          <Card className="lg:col-span-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">E-mail suppression list</h2>
+                <p className="text-sm text-slate-600">
+                  Addresses that never receive marketing e-mail. Check an address or lift an entry.
+                </p>
+              </div>
+              <ButtonLink href="/marketing/suppressions" variant="secondary">Open the list</ButtonLink>
             </div>
           </Card>
         )}

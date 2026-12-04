@@ -202,6 +202,41 @@ First half of roadmap step MK1 (`docs/roadmap-marketing-erp.md`). Backend only; 
   sending step), an administrators' list-and-lift screen, and the check that makes the sending step
   refuse suppressed addresses (MK4). Nothing reads the ledger or the list for sending yet.
 
+## MK1b: the unsubscribe page and the suppression list screen (2026-12-04)
+
+**The public page** `/unsubscribe/{token}` (no menu, no sign-in, works on a phone) is what the
+link in a marketing e-mail opens. English, Hindi and Telugu: `?lang=` first, then the browser's
+language, else English; links on the page switch language. *Opening* the link only asks the API
+whether it is valid (a GET); nobody is unsubscribed until the person presses the button, so mail
+scanners that open every link cannot unsubscribe anyone. After the press the page says so in the
+same language. A forged, edited, old or unknown link shows one plain "this link is not valid"
+message; if signing is not set up on the server (`CRM_UNSUBSCRIBE_SECRET` missing) or the API is
+down, it says unsubscribing is not available right now. The page keeps the link out of the
+`Referer` header and out of search engines. The Next.js server forwards the call; only a path of
+the right shape (`part.part`, at most 600 characters) is ever sent on, and the token is never
+logged. The Hindi and Telugu words still need a read-through by native speakers.
+
+**The list for administrators** (`marketing:archive`) at `/marketing/suppressions`, linked from
+the Marketing page: the entries on the list (reason, who added it, date, the first 8 characters
+of the address's fingerprint) and a history of lifted entries. The list shows **no addresses**:
+only a SHA-256 is stored. To find out about one address an administrator types it; the API hashes
+it (spelling and capitals do not matter) and answers on the list or not. **Lift** needs a reason
+(at most 200 characters), keeps the row as history, and does **not** give the person's consent
+back: they must say yes to e-mail again.
+
+API (`/api/v1/marketing/suppressions`, administrators only, another organisation's entries are
+invisible and cannot be lifted): `GET ?state=active|lifted|all&reason=&limit=&offset=`,
+`POST /check` (`{address}`), `POST /{id}/lift` (`{note}`, 204). Bodies accept only those fields.
+
+The e-mail's own link will be `https://<web address>/unsubscribe/<token>` (MK4 builds it with
+`consent_service.make_link_token`); the `List-Unsubscribe` header will point at the API's
+one-click `POST` instead.
+
+Tests (2026-12-04): backend 8 new API tests (+ the 26 of MK1a); Vitest 39 new in
+`unsubscribe.test.tsx`; Playwright `e2e/unsubscribe.spec.ts` (needs `E2E_UNSUBSCRIBE_SECRET` and
+the migration database address, and the API running with the same secret). The journey found one
+real fault unit tests could not: the list page handed an inline function to a client component.
+
 ## Not in Sprint 1
 
 Sending anything, templates (they will come from the Communication Center, ADR 0012),

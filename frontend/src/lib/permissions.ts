@@ -391,7 +391,8 @@ export const PERMISSION_LABELS: Record<string, string> = {
   "research_batch:run": "Ask the AI to research many accounts at once",
   "marketing:read": "View marketing campaigns (sales agents: active ones only)",
   "marketing:write": "Create, change and schedule marketing campaigns",
-  "marketing:archive": "Archive and restore marketing campaigns",
+  "marketing:archive":
+    "Archive and restore marketing campaigns, and manage the e-mail suppression list",
   "custom_agent:manage": "Define custom agents and try them",
   "tenant:user:read": "View your organisation's users",
   "tenant:user:manage": "Manage your organisation's users",

@@ -236,3 +236,10 @@ domain, the bucket and the SMTP provider (all small), and Netlify.
 - **Later (2026-11-06):** both were run on the first real server (D2 staging): `server-check.sh` 0 FAIL /
   0 WARN and `restore-test.sh` PASSED with real rows; three faults only a real server showed were fixed
   (PRs #94 and #95).
+
+## Amendment (2026-12-04, approved by the owner): the proxy is built, with request limits
+
+The proxy is no longer the stock Caddy image: `deploy/one-host/caddy/Dockerfile` builds Caddy 2.11.6
+with the third-party module `mholt/caddy-ratelimit`, pinned to one commit. Reasons, limits and the
+options not taken are in [edge-rate-limits.md](../edge-rate-limits.md).
+

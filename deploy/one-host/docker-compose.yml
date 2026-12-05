@@ -231,7 +231,10 @@ services:
 
   caddy:
     # The only service the internet can reach: ports 80 (certificate checks, redirect) and 443.
-    image: caddy:2.11.6-alpine
+    # Caddy with the request-limit module, built here from pinned versions (caddy/Dockerfile).
+    build:
+      context: ./caddy
+    image: crm-lead-caddy:2.11.6
     restart: unless-stopped
     environment:
       API_HOST: ${API_HOST}

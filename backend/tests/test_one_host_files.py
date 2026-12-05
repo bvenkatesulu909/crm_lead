@@ -602,11 +602,14 @@ def test_the_api_and_worker_send_keycloak_admin_calls_inside_the_stack() -> None
 def test_the_proxy_image_is_one_without_the_known_critical_flaws() -> None:
     """Go-live scan (2026-11-09): caddy 2.10.2 had 6 critical and 99 high findings that 2.11.4+
     fixes. The proxy is the only part the internet talks to, so it may not fall behind again."""
-    image = services()["caddy"]["image"]
-    name, tag = image.split(":")
-    major, minor, patch = (int(part) for part in tag.removesuffix("-alpine").split("."))
-    assert name == "caddy" and tag.endswith("-alpine")
-    assert (major, minor, patch) >= (2, 11, 6)
+    dockerfile = (FOLDER / "caddy" / "Dockerfile").read_text(encoding="utf-8")
+    bases = re.findall(r"^FROM (\S+)", dockerfile, re.MULTILINE)
+    assert bases
+    for image in bases:
+        name, tag = image.split(":")
+        major, minor, patch = (int(part) for part in tag.split("-")[0].split("."))
+        assert name == "caddy" and tag.endswith("-alpine")
+        assert (major, minor, patch) >= (2, 11, 6)
 
 
 # --- Keycloak 26.7 (go-live checks, 2026-11-10) ---------------------------------------------------

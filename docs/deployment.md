@@ -234,6 +234,8 @@ Tick **every** item of the checklist below, remove the staging password, announc
       back with the same name, size and SHA-256. The bucket's CORS rule allows only the web app's
       address and `pending/` is emptied after a day (`deploy/one-host/bucket/`).
 - [ ] Rate limiting and security headers at the edge; logs checked for personal data.
+  Request limits built and rehearsed on a PC 2026-12-04 ([edge-rate-limits.md](edge-rate-limits.md));
+  tick after the server is updated and a refusal is seen from outside.
 - [ ] Voice (ADR 0023): `CRM_VOICE_BROWSER_ENGINE=false` (the one-server compose file makes `false` the
   default since 2026-11-09) once real customers' data is spoken (otherwise
   Google/Apple/Microsoft hear the audio); a speech key (`CRM_VOICE_API_KEY`) only if the owner accepts that

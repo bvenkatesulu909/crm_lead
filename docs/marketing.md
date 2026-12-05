@@ -268,6 +268,32 @@ into Mailpit. MK4 also needs the campaign states and the approval of MK3.
 
 Tests (2026-12-04): 40 pure + 16 database tests; 7 of 7 deliberate breaks caught.
 
+## MK3: approval before a campaign can run (2026-12-05)
+
+A campaign no longer reaches `scheduled` or `active` by a plain status move. The way is:
+
+1. A manager or administrator (`marketing:write`) presses **send for approval** (`POST /marketing/campaigns/{id}/submit`).
+   Only a draft can be sent, and it needs a start date and a live audience (segment). Status: `pending_approval`.
+2. A **different** sales manager (`marketing:approve`, sales managers only) approves (`POST .../approve`, status becomes
+   `scheduled`) or rejects (`POST .../reject`, a reason of 1-1000 characters is required, status goes back to `draft`
+   and the reason stays on the campaign until it is sent again).
+3. Nobody approves their own submission: the service refuses (403) and the database refuses too
+   (`ck_campaigns_approver_not_submitter`). Administrators do not have `marketing:approve`; to let them approve, add the
+   permission to `TENANT_ADMIN` in `app/core/auth/rbac.py` (one line).
+4. A scheduled campaign that is edited goes back to draft and loses its approval; a waiting one cannot be edited
+   (withdraw it first: `pending_approval` -> `draft` by the normal status move). From `scheduled` it can start
+   (`active`) by a plain move; pause, finish and archive are unchanged.
+
+Migration 0093 adds the status and `submitted_by/at`, `approved_by/at`, `decision_note`. Campaigns already running keep
+working (no check demands an approval for them). Sales agents never see the approval fields. Audit:
+`campaign.submitted`, `campaign.approved`, `campaign.rejected` (the reason is not copied into the audit trail).
+
+Deviation from the roadmap: it planned an approval kind in the AI approvals queue. That queue is built for AI
+proposals (author agent, Sentinel, "AI Approvals" screens); a person asking another person is simpler and safer on the
+campaign itself. Checking the message text (Sentinel) moves to MK4, when messages exist.
+
+Not done yet (MK3c): the screens. Until then the campaign page's old "Schedule" and "Start" buttons answer 409.
+
 ## Not in Sprint 1
 
 Sending anything, templates (they will come from the Communication Center, ADR 0012),

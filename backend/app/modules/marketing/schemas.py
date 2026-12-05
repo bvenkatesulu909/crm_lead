@@ -41,6 +41,15 @@ class CampaignStatusChange(BaseModel):
     status: str = Field(min_length=1, max_length=20)
 
 
+class CampaignDecision(BaseModel):
+    """Approve or reject: only the version the screen saw; a rejection also needs its reason."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    version: int = Field(ge=1)
+    note: str | None = Field(default=None, max_length=1000)
+
+
 class CampaignRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -56,6 +65,12 @@ class CampaignRead(BaseModel):
     version: int
     created_at: datetime
     updated_at: datetime
+    # Approval: who asked, who approved and the last rejection's reason.
+    submitted_by: uuid.UUID | None = None
+    submitted_at: datetime | None = None
+    approved_by: uuid.UUID | None = None
+    approved_at: datetime | None = None
+    decision_note: str | None = None
     # The audience. Only people who may change campaigns get these three; for everyone else
     # (sales agents) they are always empty, so an agent never learns a segment's name.
     segment_id: uuid.UUID | None = None

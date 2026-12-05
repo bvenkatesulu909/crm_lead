@@ -37,6 +37,25 @@ class Campaign(UUIDPrimaryKeyMixin, TenantOwnedMixin, TimestampMixin, VersionedM
         ForeignKeyConstraint(
             ["tenant_id", "created_by"], ["users.tenant_id", "users.id"], ondelete="RESTRICT"
         ),
+        ForeignKeyConstraint(
+            ["tenant_id", "submitted_by"], ["users.tenant_id", "users.id"], ondelete="RESTRICT"
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "approved_by"], ["users.tenant_id", "users.id"], ondelete="RESTRICT"
+        ),
+        CheckConstraint("(submitted_by IS NULL) = (submitted_at IS NULL)", name="submission_pair"),
+        CheckConstraint("(approved_by IS NULL) = (approved_at IS NULL)", name="approval_pair"),
+        CheckConstraint(
+            "approved_by IS NULL OR submitted_by IS NOT NULL", name="approval_needs_submission"
+        ),
+        # Four eyes, enforced by the database too: nobody approves what they sent for approval.
+        CheckConstraint(
+            "approved_by IS NULL OR approved_by <> submitted_by", name="approver_not_submitter"
+        ),
+        CheckConstraint(
+            "decision_note IS NULL OR char_length(decision_note) <= 1000",
+            name="decision_note_length",
+        ),
         # The audience: the database refuses another organisation's segment (composite key).
         ForeignKeyConstraint(
             ["tenant_id", "segment_id"], ["segments.tenant_id", "segments.id"], ondelete="RESTRICT"
@@ -49,7 +68,8 @@ class Campaign(UUIDPrimaryKeyMixin, TenantOwnedMixin, TimestampMixin, VersionedM
         # Only the shape of a channel code is checked here, so a new channel needs no migration.
         CheckConstraint(f"channel ~ '{rules.CHANNEL_PATTERN}'", name="channel_shape"),
         CheckConstraint(
-            "status IN ('draft','scheduled','active','paused','completed','archived')",
+            "status IN ('draft','pending_approval','scheduled','active','paused',"
+            "'completed','archived')",
             name="status_allowed",
         ),
         CheckConstraint(
@@ -85,6 +105,11 @@ class Campaign(UUIDPrimaryKeyMixin, TenantOwnedMixin, TimestampMixin, VersionedM
     created_by: Mapped[uuid.UUID] = mapped_column(Uuid)
     archived_at: Mapped[datetime | None] = mapped_column(default=None)
     segment_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, default=None)
+    submitted_by: Mapped[uuid.UUID | None] = mapped_column(Uuid, default=None)
+    submitted_at: Mapped[datetime | None] = mapped_column(default=None)
+    approved_by: Mapped[uuid.UUID | None] = mapped_column(Uuid, default=None)
+    approved_at: Mapped[datetime | None] = mapped_column(default=None)
+    decision_note: Mapped[str | None] = mapped_column(Text, default=None)
 
 
 class Segment(UUIDPrimaryKeyMixin, TenantOwnedMixin, TimestampMixin, VersionedMixin, Base):

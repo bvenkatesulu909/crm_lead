@@ -35,9 +35,62 @@ def move(api: Any, auth: Any, item: dict[str, Any], status: str, who: str = "alp
     )
 
 
+def _ready_for_approval(api: Any, auth: Any, item: dict[str, Any]) -> dict[str, Any]:
+    """A campaign can be sent for approval only with a start date and an audience."""
+    changes: dict[str, Any] = {}
+    if item["start_date"] is None:
+        changes["start_date"] = "2026-12-20"
+    if item["segment_id"] is None:
+        segment = ok(
+            api.post(
+                "/api/v1/marketing/segments",
+                json={"name": f"Audience {uuid.uuid4().hex[:8]}", "conditions": {}},
+                headers=auth("alpha.manager"),
+            ),
+            201,
+        )
+        changes["segment_id"] = segment["id"]
+    if not changes:
+        return item
+    body: dict[str, Any] = ok(
+        api.patch(
+            f"{URL}/{item['id']}",
+            json={"version": item["version"], **changes},
+            headers=auth("alpha.manager"),
+        )
+    )
+    return body
+
+
+def approve_flow(api: Any, auth: Any, item: dict[str, Any]) -> dict[str, Any]:
+    """Draft -> approved ("scheduled"): one manager sends it, a different one approves."""
+    item = _ready_for_approval(api, auth, item)
+    sent = ok(
+        api.post(
+            f"{URL}/{item['id']}/submit",
+            json={"version": item["version"]},
+            headers=auth("alpha.manager"),
+        )
+    )
+    body: dict[str, Any] = ok(
+        api.post(
+            f"{URL}/{item['id']}/approve",
+            json={"version": sent["version"]},
+            headers=auth("alpha.manager2"),
+        )
+    )
+    return body
+
+
 def moved(
     api: Any, auth: Any, item: dict[str, Any], status: str, who: str = "alpha.manager"
 ) -> dict[str, Any]:
+    """Move a campaign. "scheduled" and "active" from a draft go through the approval, since
+    no plain status move reaches them."""
+    if status in ("scheduled", "active") and item["status"] == "draft":
+        item = approve_flow(api, auth, item)
+        if status == "scheduled":
+            return item
     body: dict[str, Any] = ok(move(api, auth, item, status, who))
     return body
 
@@ -193,19 +246,46 @@ def test_a_planned_channel_cannot_be_chosen_by_an_update(api, auth) -> None:
 # --- status rules ----------------------------------------------------------------------------
 
 
-def test_scheduling_needs_a_start_date(api, auth) -> None:
+def test_sending_for_approval_needs_a_start_date_and_an_audience(api, auth) -> None:
     item = made(api, auth)
-    assert code_of(move(api, auth, item, "scheduled")) == (422, "invalid_campaign")
-    assert moved(api, auth, item, "active")["status"] == "active"  # starting right away is allowed
-
-
-def test_a_scheduled_campaign_keeps_its_start_date(api, auth) -> None:
-    item = moved(api, auth, made(api, auth, start_date="2026-11-01"), "scheduled")
-    patch = {"version": item["version"], "clear": ["start_date"]}
-    assert code_of(api.patch(f"{URL}/{item['id']}", json=patch, headers=auth("alpha.manager"))) == (
+    submit = f"{URL}/{item['id']}/submit"
+    body = {"version": item["version"]}
+    assert code_of(api.post(submit, json=body, headers=auth("alpha.manager"))) == (
         422,
         "invalid_campaign",
     )
+    dated = ok(
+        api.patch(
+            f"{URL}/{item['id']}",
+            json={"version": 1, "start_date": "2026-12-20"},
+            headers=auth("alpha.manager"),
+        )
+    )
+    assert code_of(
+        api.post(submit, json={"version": dated["version"]}, headers=auth("alpha.manager"))
+    ) == (422, "invalid_campaign")  # still no audience
+    assert moved(api, auth, dated, "active")["status"] == "active"
+
+
+def test_a_plain_status_move_cannot_skip_the_approval(api, auth) -> None:
+    item = made(api, auth, start_date="2026-12-20")
+    for target in ("scheduled", "active", "pending_approval"):
+        assert code_of(move(api, auth, item, target))[0] == 409
+    assert ok(api.get(f"{URL}/{item['id']}", headers=auth("alpha.manager")))["status"] == "draft"
+
+
+def test_editing_a_scheduled_campaign_sends_it_back_to_draft(api, auth) -> None:
+    item = moved(api, auth, made(api, auth, start_date="2026-11-01"), "scheduled")
+    assert item["approved_by"] is not None and item["submitted_by"] is not None
+    edited = ok(
+        api.patch(
+            f"{URL}/{item['id']}",
+            json={"version": item["version"], "name": "Changed after approval"},
+            headers=auth("alpha.manager"),
+        )
+    )
+    assert edited["status"] == "draft"
+    assert edited["approved_by"] is None and edited["submitted_by"] is None
 
 
 @pytest.mark.parametrize(
@@ -501,17 +581,21 @@ def test_every_change_is_audited_without_copying_the_description(
     assert [r.action for r in rows] == [
         "campaign.created",
         "campaign.updated",
-        "campaign.status_changed",
+        "campaign.updated",  # the helper adds an audience before sending for approval
+        "campaign.submitted",
+        "campaign.approved",
         "campaign.status_changed",
         "campaign.status_changed",
         "campaign.archived",
         "campaign.restored",
     ]
     assert rows[0].actor_user_id == world.users["alpha.manager"].id
-    assert rows[5].actor_user_id == world.users["alpha.admin"].id
+    assert rows[7].actor_user_id == world.users["alpha.admin"].id
+    assert rows[3].actor_user_id == world.users["alpha.manager"].id
+    assert rows[4].actor_user_id == world.users["alpha.manager2"].id
     assert rows[1].changes["fields"] == ["name", "description"]
     assert rows[1].changes["name"] == {"old": "Diwali offer", "new": "Renamed"}
-    assert rows[5].changes == {"status": {"old": "completed", "new": "archived"}}
+    assert rows[7].changes == {"status": {"old": "completed", "new": "archived"}}
     assert "secret" not in str([r.changes for r in rows]).lower()
 
 

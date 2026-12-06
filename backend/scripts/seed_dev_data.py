@@ -35,6 +35,8 @@ USERS = [
     ("a1000000-0000-4000-8000-000000000005", TENANT_ALPHA, "staff", "support@alpha.example.test", "Casey Support"),
     ("a1000000-0000-4000-8000-000000000006", TENANT_ALPHA, "customer", "customer1@customer1.example.test", "Dana Customer"),
     ("a1000000-0000-4000-8000-000000000007", TENANT_ALPHA, "customer", "customer2@customer2.example.test", "Eli Customer"),
+    # A second sales manager: nobody approves a campaign they sent themselves (Marketing MK3).
+    ("a1000000-0000-4000-8000-000000000008", TENANT_ALPHA, "staff", "manager2@alpha.example.test", "Jordan Manager"),
     ("b1000000-0000-4000-8000-000000000001", TENANT_BETA, "staff", "admin@beta.example.test", "Robin Admin"),
     ("b1000000-0000-4000-8000-000000000002", TENANT_BETA, "customer", "customer@customer3.example.test", "Sky Customer"),
 ]  # fmt: skip
@@ -49,6 +51,7 @@ ROLES = {
     "a1000000-0000-4000-8000-000000000005": ["support_agent"],
     "a1000000-0000-4000-8000-000000000006": ["customer"],
     "a1000000-0000-4000-8000-000000000007": ["customer"],
+    "a1000000-0000-4000-8000-000000000008": ["sales_manager"],
     "b1000000-0000-4000-8000-000000000001": ["tenant_admin"],
     "b1000000-0000-4000-8000-000000000002": ["customer"],
 }

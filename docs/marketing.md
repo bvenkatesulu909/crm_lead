@@ -292,7 +292,35 @@ Deviation from the roadmap: it planned an approval kind in the AI approvals queu
 proposals (author agent, Sentinel, "AI Approvals" screens); a person asking another person is simpler and safer on the
 campaign itself. Checking the message text (Sentinel) moves to MK4, when messages exist.
 
-Not done yet (MK3c): the screens. Until then the campaign page's old "Schedule" and "Start" buttons answer 409.
+### MK3c: the screens (2026-12-05)
+
+On the campaign page:
+
+- A draft offers **Send for approval** (instead of the old Schedule and Start now, which the API no longer allows).
+  While it waits, the status reads "Waiting for approval" and the only step is **Withdraw**.
+- A sales manager (`marketing:approve`) who did NOT send it sees a **decision panel**: **Approve** (it becomes
+  scheduled) and **Reject** (a reason is required, 1 to 1000 characters). The person who sent it sees a note that a
+  different manager must decide. This is display only; the API and the database decide.
+- After a rejection the draft shows the reason, as plain text, to people who may change campaigns. Sales agents never
+  see the approval fields or the reason.
+- The Server Actions send only the version (and the rejection reason). The plain "status" action cannot reach
+  "waiting for approval": that step uses `/submit`.
+
+Tested with Vitest (76 tests in `marketing.test.tsx`, 1443 in the whole suite).
+
+A second development manager, `alpha.manager2` (Jordan Manager), was added (owner's decision) to `realm-crm.json`,
+`seed_dev_data.py`, `docs/auth.md` and the e2e `USERS`, because nobody approves what they sent themselves. Keycloak
+imports the realm file only on its first start, so an existing local Keycloak needs the user added:
+`python -m scripts.keycloak_add_users` (non-destructive, like `keycloak_add_clients`; `--dry-run` lists), then
+`python -m scripts.seed_dev_data` so the CRM knows the person, and `alembic upgrade head` (migration 0093).
+
+The Playwright journeys `marketing.spec.ts` and `campaign-segments.spec.ts` were rewritten for the approval flow
+(send for approval; the sender and an administrator cannot approve; the second manager rejects with a required
+reason, the author sees it; approve; then start). **Run 2026-12-06: both files passed (5 of 5 tests, 1.4 minutes)**
+against the real Keycloak and API. The user was created by hand in the Keycloak console (the admin login the scripts
+need was refused on this PC, HTTP 400); it must have the same password as the other dev users, or its sign-in is refused.
+Both specs use a retrying click for dialog buttons, because a click that lands before the page is interactive is lost.
+Not done: a check that the journeys fail when the approval code is broken, and a look at the styled page.
 
 ## Not in Sprint 1
 

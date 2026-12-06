@@ -114,6 +114,7 @@ export async function updateCampaign(
 
 const DONE: Record<CampaignStatus, string> = {
   draft: "draft",
+  pending_approval: "submitted",
   scheduled: "scheduled",
   active: "started",
   paused: "paused",
@@ -121,7 +122,10 @@ const DONE: Record<CampaignStatus, string> = {
   archived: "archived",
 };
 
-/** One status step (schedule, start, pause, complete, archive, restore). */
+/**
+ * One status step (start, pause, complete, withdraw, archive, restore). "Send for approval" is
+ * the same button but its own endpoint: the plain status endpoint cannot reach it.
+ */
 export async function campaignStep(
   campaignId: string,
   currentVersion: number,
@@ -131,6 +135,8 @@ export async function campaignStep(
   const path = campaignPath(campaignId);
   if (!(CAMPAIGN_STATUSES as readonly string[]).includes(target))
     throw new Error("invalid status");
+  if (target === "pending_approval")
+    return decide(path, currentVersion, "submit", undefined, previous);
   const checkedVersion = version(currentVersion);
   const attempt = previous.attempt + 1;
   try {
@@ -146,4 +152,67 @@ export async function campaignStep(
     return { attempt, fieldErrors: info.fieldErrors, error: info };
   }
   redirect(`${path}?done=${DONE[target]}`);
+}
+
+/** Send for approval, approve or reject: only the version (and a rejection's reason) is sent. */
+async function decide(
+  path: string,
+  currentVersion: number,
+  action: "submit" | "approve" | "reject",
+  note: string | undefined,
+  previous: DialogState,
+): Promise<DialogState> {
+  const checkedVersion = version(currentVersion);
+  const attempt = previous.attempt + 1;
+  try {
+    await apiFetch<Campaign>(`${path}/${action}`, {
+      method: "POST",
+      body: JSON.stringify(
+        note === undefined
+          ? { version: checkedVersion }
+          : { version: checkedVersion, note },
+      ),
+    });
+  } catch (error) {
+    const info = toErrorInfo(error);
+    return { attempt, fieldErrors: info.fieldErrors, error: info };
+  }
+  redirect(
+    `${path}?done=${action === "submit" ? "submitted" : action === "approve" ? "approved" : "rejected"}`,
+  );
+}
+
+/** A different sales manager approves: the campaign becomes scheduled. */
+export async function approveCampaign(
+  campaignId: string,
+  currentVersion: number,
+  previous: DialogState,
+): Promise<DialogState> {
+  return decide(
+    campaignPath(campaignId),
+    currentVersion,
+    "approve",
+    undefined,
+    previous,
+  );
+}
+
+/** A rejection needs a reason, so the author knows what to change. */
+export async function rejectCampaign(
+  campaignId: string,
+  currentVersion: number,
+  previous: DialogState,
+  formData: FormData,
+): Promise<DialogState> {
+  const path = campaignPath(campaignId);
+  const note = String(formData.get("note") ?? "").trim();
+  if (!note)
+    return {
+      attempt: previous.attempt + 1,
+      fieldErrors: {
+        note: "Give a reason, so the author knows what to change.",
+      },
+      error: null,
+    };
+  return decide(path, currentVersion, "reject", note, previous);
 }

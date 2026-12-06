@@ -100,6 +100,9 @@ export const canWriteMarketing = (me: Pick<Me, "permissions">) =>
   hasAny(me, "marketing:write");
 export const canArchiveMarketing = (me: Pick<Me, "permissions">) =>
   hasAny(me, "marketing:archive");
+/** Approve or reject a campaign someone else sent for approval (sales managers only). */
+export const canApproveMarketing = (me: Pick<Me, "permissions">) =>
+  hasAny(me, "marketing:approve");
 export const canManageBranding = (me: Pick<Me, "permissions">) =>
   hasAny(me, "branding:manage");
 export const canManageQuoteSettings = (me: Pick<Me, "permissions">) =>
@@ -390,7 +393,9 @@ export const PERMISSION_LABELS: Record<string, string> = {
     "Make an adjusted copy of a property photo (the original is kept)",
   "research_batch:run": "Ask the AI to research many accounts at once",
   "marketing:read": "View marketing campaigns (sales agents: active ones only)",
-  "marketing:write": "Create, change and schedule marketing campaigns",
+  "marketing:write": "Create, change and send marketing campaigns for approval",
+  "marketing:approve":
+    "Approve or reject a marketing campaign that a colleague sent for approval",
   "marketing:archive":
     "Archive and restore marketing campaigns, and manage the e-mail suppression list",
   "custom_agent:manage": "Define custom agents and try them",

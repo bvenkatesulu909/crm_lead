@@ -202,6 +202,126 @@ First half of roadmap step MK1 (`docs/roadmap-marketing-erp.md`). Backend only; 
   sending step), an administrators' list-and-lift screen, and the check that makes the sending step
   refuse suppressed addresses (MK4). Nothing reads the ledger or the list for sending yet.
 
+## MK1b: the unsubscribe page and the suppression list screen (2026-12-04)
+
+**The public page** `/unsubscribe/{token}` (no menu, no sign-in, works on a phone) is what the
+link in a marketing e-mail opens. English, Hindi and Telugu: `?lang=` first, then the browser's
+language, else English; links on the page switch language. *Opening* the link only asks the API
+whether it is valid (a GET); nobody is unsubscribed until the person presses the button, so mail
+scanners that open every link cannot unsubscribe anyone. After the press the page says so in the
+same language. A forged, edited, old or unknown link shows one plain "this link is not valid"
+message; if signing is not set up on the server (`CRM_UNSUBSCRIBE_SECRET` missing) or the API is
+down, it says unsubscribing is not available right now. The page keeps the link out of the
+`Referer` header and out of search engines. The Next.js server forwards the call; only a path of
+the right shape (`part.part`, at most 600 characters) is ever sent on, and the token is never
+logged. The Hindi and Telugu words still need a read-through by native speakers.
+
+**The list for administrators** (`marketing:archive`) at `/marketing/suppressions`, linked from
+the Marketing page: the entries on the list (reason, who added it, date, the first 8 characters
+of the address's fingerprint) and a history of lifted entries. The list shows **no addresses**:
+only a SHA-256 is stored. To find out about one address an administrator types it; the API hashes
+it (spelling and capitals do not matter) and answers on the list or not. **Lift** needs a reason
+(at most 200 characters), keeps the row as history, and does **not** give the person's consent
+back: they must say yes to e-mail again.
+
+API (`/api/v1/marketing/suppressions`, administrators only, another organisation's entries are
+invisible and cannot be lifted): `GET ?state=active|lifted|all&reason=&limit=&offset=`,
+`POST /check` (`{address}`), `POST /{id}/lift` (`{note}`, 204). Bodies accept only those fields.
+
+The e-mail's own link will be `https://<web address>/unsubscribe/<token>` (MK4 builds it with
+`consent_service.make_link_token`); the `List-Unsubscribe` header will point at the API's
+one-click `POST` instead.
+
+Tests (2026-12-04): backend 8 new API tests (+ the 26 of MK1a); Vitest 39 new in
+`unsubscribe.test.tsx`; Playwright `e2e/unsubscribe.spec.ts` (needs `E2E_UNSUBSCRIBE_SECRET` and
+the migration database address, and the API running with the same secret). The journey found one
+real fault unit tests could not: the list page handed an inline function to a client component.
+
+## MK4a: the sending core (2026-12-04)
+
+The first, safe part of the sending engine (roadmap MK4). **Nothing is sent yet**: there is no
+job, no queue and no screen. Three building blocks, each tested alone:
+
+- **`marketing/sending_rules.py` (pure):** quiet hours in India time (default 21:00 to 08:00,
+  running over midnight; start equal to end = none) and when sending may resume; the allowance of
+  a batch (never past the hourly or the daily limit, never negative); the two unsubscribe
+  addresses (the page a person opens, the one-click address mail programs call); the
+  `List-Unsubscribe` + `List-Unsubscribe-Post: List-Unsubscribe=One-Click` headers (RFC 8058);
+  and the footer with the sender's postal address and the unsubscribe link. A web address with a
+  space, bracket, quote or line break is refused (header injection), and a campaign **without a
+  postal address is refused** rather than sent without a footer.
+- **`marketing/send_gate.py` (database):** the check for ONE person just before their e-mail.
+  Everything is read again at that moment, never trusted from when the campaign was made. A person
+  is sent to only if ALL agree: a usable address, "granted" on their record, "granted" as the
+  newest consent-ledger answer, and no active suppression. The reasons are `no_record`,
+  `no_email`, `consent_unknown`, `consent_withdrawn`, `suppressed`. The record and the ledger must
+  both say yes, so a mismatch between them blocks the e-mail (the safe direction).
+- **`core/mail.py`:** `Mail` can carry extra headers, but only `List-Unsubscribe` and
+  `List-Unsubscribe-Post`; any other name (Bcc, From, anything) is refused.
+
+Settings: `CRM_MARKETING_HOURLY_LIMIT` (200), `CRM_MARKETING_DAILY_LIMIT` (1000),
+`CRM_MARKETING_QUIET_START_HOUR` (21), `CRM_MARKETING_QUIET_END_HOUR` (8).
+
+Next (MK4b onwards): freeze the audience into members and queue one message each, the worker job
+(batch, idempotent, pause / resume / cancel), the footer's address from Branding, and a real run
+into Mailpit. MK4 also needs the campaign states and the approval of MK3.
+
+Tests (2026-12-04): 40 pure + 16 database tests; 7 of 7 deliberate breaks caught.
+
+## MK3: approval before a campaign can run (2026-12-05)
+
+A campaign no longer reaches `scheduled` or `active` by a plain status move. The way is:
+
+1. A manager or administrator (`marketing:write`) presses **send for approval** (`POST /marketing/campaigns/{id}/submit`).
+   Only a draft can be sent, and it needs a start date and a live audience (segment). Status: `pending_approval`.
+2. A **different** sales manager (`marketing:approve`, sales managers only) approves (`POST .../approve`, status becomes
+   `scheduled`) or rejects (`POST .../reject`, a reason of 1-1000 characters is required, status goes back to `draft`
+   and the reason stays on the campaign until it is sent again).
+3. Nobody approves their own submission: the service refuses (403) and the database refuses too
+   (`ck_campaigns_approver_not_submitter`). Administrators do not have `marketing:approve`; to let them approve, add the
+   permission to `TENANT_ADMIN` in `app/core/auth/rbac.py` (one line).
+4. A scheduled campaign that is edited goes back to draft and loses its approval; a waiting one cannot be edited
+   (withdraw it first: `pending_approval` -> `draft` by the normal status move). From `scheduled` it can start
+   (`active`) by a plain move; pause, finish and archive are unchanged.
+
+Migration 0093 adds the status and `submitted_by/at`, `approved_by/at`, `decision_note`. Campaigns already running keep
+working (no check demands an approval for them). Sales agents never see the approval fields. Audit:
+`campaign.submitted`, `campaign.approved`, `campaign.rejected` (the reason is not copied into the audit trail).
+
+Deviation from the roadmap: it planned an approval kind in the AI approvals queue. That queue is built for AI
+proposals (author agent, Sentinel, "AI Approvals" screens); a person asking another person is simpler and safer on the
+campaign itself. Checking the message text (Sentinel) moves to MK4, when messages exist.
+
+### MK3c: the screens (2026-12-05)
+
+On the campaign page:
+
+- A draft offers **Send for approval** (instead of the old Schedule and Start now, which the API no longer allows).
+  While it waits, the status reads "Waiting for approval" and the only step is **Withdraw**.
+- A sales manager (`marketing:approve`) who did NOT send it sees a **decision panel**: **Approve** (it becomes
+  scheduled) and **Reject** (a reason is required, 1 to 1000 characters). The person who sent it sees a note that a
+  different manager must decide. This is display only; the API and the database decide.
+- After a rejection the draft shows the reason, as plain text, to people who may change campaigns. Sales agents never
+  see the approval fields or the reason.
+- The Server Actions send only the version (and the rejection reason). The plain "status" action cannot reach
+  "waiting for approval": that step uses `/submit`.
+
+Tested with Vitest (76 tests in `marketing.test.tsx`, 1443 in the whole suite).
+
+A second development manager, `alpha.manager2` (Jordan Manager), was added (owner's decision) to `realm-crm.json`,
+`seed_dev_data.py`, `docs/auth.md` and the e2e `USERS`, because nobody approves what they sent themselves. Keycloak
+imports the realm file only on its first start, so an existing local Keycloak needs the user added:
+`python -m scripts.keycloak_add_users` (non-destructive, like `keycloak_add_clients`; `--dry-run` lists), then
+`python -m scripts.seed_dev_data` so the CRM knows the person, and `alembic upgrade head` (migration 0093).
+
+The Playwright journeys `marketing.spec.ts` and `campaign-segments.spec.ts` were rewritten for the approval flow
+(send for approval; the sender and an administrator cannot approve; the second manager rejects with a required
+reason, the author sees it; approve; then start). **Run 2026-12-06: both files passed (5 of 5 tests, 1.4 minutes)**
+against the real Keycloak and API. The user was created by hand in the Keycloak console (the admin login the scripts
+need was refused on this PC, HTTP 400); it must have the same password as the other dev users, or its sign-in is refused.
+Both specs use a retrying click for dialog buttons, because a click that lands before the page is interactive is lost.
+Not done: a check that the journeys fail when the approval code is broken, and a look at the styled page.
+
 ## Not in Sprint 1
 
 Sending anything, templates (they will come from the Communication Center, ADR 0012),

@@ -216,6 +216,7 @@ class Permission(StrEnum):
     MARKETING_READ = "marketing:read"
     MARKETING_WRITE = "marketing:write"
     MARKETING_ARCHIVE = "marketing:archive"
+    MARKETING_APPROVE = "marketing:approve"
 
 
 _P = Permission
@@ -263,7 +264,7 @@ ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
     | {_P.DASHBOARD_EXECUTIVE, _P.WORKFLOW_MANAGE}
     | _STAFF_BASICS,
     Role.SALES_MANAGER: _SALES_ALL
-    | {_P.TICKET_READ_ALL, _P.MARKETING_READ, _P.MARKETING_WRITE}
+    | {_P.TICKET_READ_ALL, _P.MARKETING_READ, _P.MARKETING_WRITE, _P.MARKETING_APPROVE}
     | _ORDERS_ALL
     | _BILLING_ALL
     | _STAFF_BASICS,

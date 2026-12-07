@@ -16,12 +16,15 @@ CHANNEL_PATTERN = r"^[a-z_]{2,30}$"
 KNOWN_CHANNELS = ("email", "sms", "whatsapp", "social_media")
 IMPLEMENTED_CHANNELS = frozenset({"email"})
 
-STATUSES = ("draft", "scheduled", "active", "paused", "completed", "archived")
+STATUSES = ("draft", "pending_approval", "scheduled", "active", "paused", "completed", "archived")
 # Sales agents only ever see campaigns in these states (checked in SQL, not after loading).
 AGENT_VISIBLE_STATUSES = frozenset({"active"})
 
+# "scheduled" is reached only through approval (send for approval, then a DIFFERENT manager
+# approves), never by a plain status move: draft/pending_approval -> scheduled is absent on purpose.
 _MOVES: dict[str, frozenset[str]] = {
-    "draft": frozenset({"scheduled", "active", "archived"}),
+    "draft": frozenset({"pending_approval", "archived"}),
+    "pending_approval": frozenset({"draft"}),  # withdraw
     "scheduled": frozenset({"active", "draft", "archived"}),
     "active": frozenset({"paused", "completed"}),
     "paused": frozenset({"active", "completed"}),
@@ -72,6 +75,18 @@ def clean_description(value: str | None) -> str | None:
             f"The description may have at most {DESCRIPTION_MAX} characters."
         )
     return text or None
+
+
+DECISION_NOTE_MAX = 1000
+
+
+def clean_decision_note(value: str) -> str:
+    """The reason for a rejection: required, so the author knows what to change."""
+    _no_hidden_characters(value)
+    text = value.strip()
+    if not 1 <= len(text) <= DECISION_NOTE_MAX:
+        raise InvalidCampaignError(f"Give a reason of 1 to {DECISION_NOTE_MAX} characters.")
+    return text
 
 
 def check_channel(value: str) -> str:

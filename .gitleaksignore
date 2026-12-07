@@ -10,3 +10,7 @@
 196255dcc149eef425234f97f8d3c626d5e04644:backend/tests/test_one_host_files.py:generic-api-key:667
 # Same made-up Razorpay value, as it appears in the squash-merge commit of PR 161 (UP4, 2026-11-15).
 12daec9ca326213bbc2f2804937082d527e148cf:backend/tests/test_one_host_files.py:generic-api-key:667
+# Made-up sample unsubscribe tokens in the marketing tests ({"t":1} and {"c":null} with a fake
+# signature), not signed by any key (MK1b / MK4a, 2026-12-07).
+4280f50ef6255f71994503c889e2dc6538c3840e:backend/tests/test_marketing_sending_rules.py:generic-api-key:57
+a1659b1d8263119082d73e773fb8dc9e9a663d81:frontend/src/lib/unsubscribe.test.tsx:generic-api-key:45

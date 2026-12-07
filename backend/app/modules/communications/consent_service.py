@@ -12,7 +12,7 @@ Three jobs:
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
@@ -136,6 +136,11 @@ def is_suppressed(session: Session, tenant_id: uuid.UUID, address: str) -> bool:
     )
 
 
+def is_usable_address(address: str) -> bool:
+    """True when the text is an address the suppression list can compare."""
+    return bool(unsubscribe_rules.normalise_address(address))
+
+
 def suppress(
     session: Session,
     *,
@@ -199,6 +204,67 @@ def lift_suppression(
         entity_type="email_suppression",
         entity_id=entry.id,
         changes={"reason": entry.reason},  # never the address
+    )
+
+
+def _require_admin(principal: Principal) -> uuid.UUID:
+    if principal.tenant_id is None or principal.user_id is None:
+        raise ForbiddenError("Suppressions belong to people in an organisation.")
+    if not principal.has_permission(Permission.MARKETING_ARCHIVE):
+        raise ForbiddenError("Only an administrator may see the suppression list.")
+    return principal.tenant_id
+
+
+def list_suppressions(
+    session: Session,
+    principal: Principal,
+    *,
+    state: str = "active",
+    reason: str | None = None,
+    limit: int = 25,
+    offset: int = 0,
+) -> tuple[list[EmailSuppression], int]:
+    """The organisation's suppression entries, newest first. ``state``: active, lifted or all.
+    Administrators only: the list is where an entry is lifted."""
+    tenant_id = _require_admin(principal)
+    if state not in ("active", "lifted", "all"):
+        raise DomainError("state must be active, lifted or all.")
+    if reason is not None and reason not in unsubscribe_rules.SUPPRESSION_REASONS:
+        raise DomainError("Unknown reason.")
+    conditions = [EmailSuppression.tenant_id == tenant_id]
+    if state == "active":
+        conditions.append(EmailSuppression.lifted_at.is_(None))
+    elif state == "lifted":
+        conditions.append(EmailSuppression.lifted_at.is_not(None))
+    if reason is not None:
+        conditions.append(EmailSuppression.reason == reason)
+    total = session.scalar(select(func.count()).select_from(EmailSuppression).where(*conditions))
+    rows = session.scalars(
+        select(EmailSuppression)
+        .where(*conditions)
+        .order_by(EmailSuppression.created_at.desc(), EmailSuppression.id)
+        .limit(limit)
+        .offset(offset)
+    ).all()
+    return list(rows), int(total or 0)
+
+
+def find_active_suppression(
+    session: Session, principal: Principal, address: str
+) -> EmailSuppression | None:
+    """The active entry for a typed address, if any (the address is hashed here and never
+    stored or returned). A text that is not an address raises a plain error."""
+    tenant_id = _require_admin(principal)
+    try:
+        digest = unsubscribe_rules.address_hash(address)
+    except ValueError:
+        raise DomainError("That does not look like an e-mail address.") from None
+    return session.scalar(
+        select(EmailSuppression).where(
+            EmailSuppression.tenant_id == tenant_id,
+            EmailSuppression.address_hash == digest,
+            EmailSuppression.lifted_at.is_(None),
+        )
     )
 
 

@@ -227,6 +227,7 @@ All names and addresses are invented. IDs are fixed so `scripts/seed_dev_data.py
 | `superadmin` | super_admin | — | tenant list only |
 | `alpha.admin` | tenant_admin | Alpha Demo | all Alpha accounts |
 | `alpha.manager` | sales_manager | Alpha Demo | all Alpha accounts |
+| `alpha.manager2` | sales_manager | Alpha Demo | all Alpha accounts (the second approver: nobody approves their own campaign) |
 | `alpha.agent1` | sales_agent | Alpha Demo | own account: Example Customer One |
 | `alpha.agent2` | sales_agent | Alpha Demo | own account: Example Customer Two |
 | `alpha.support` | support_agent | Alpha Demo | all Alpha accounts (read only) |

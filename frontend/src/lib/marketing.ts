@@ -7,6 +7,7 @@
 
 export const CAMPAIGN_STATUSES = [
   "draft",
+  "pending_approval",
   "scheduled",
   "active",
   "paused",
@@ -28,6 +29,13 @@ export type Campaign = {
   version: number;
   created_at: string;
   updated_at: string;
+  /** Approval. Empty for sales agents, who never see who asked or approved. */
+  submitted_by?: string | null;
+  submitted_at?: string | null;
+  approved_by?: string | null;
+  approved_at?: string | null;
+  /** Why the last approval request was rejected (kept until the next request). */
+  decision_note?: string | null;
   /** The audience. Empty for sales agents (they never see segments) and when none is chosen. */
   segment_id: string | null;
   segment_name: string | null;
@@ -51,6 +59,7 @@ export type CampaignSummary = {
 
 export const CAMPAIGN_STATUS_LABELS: Record<CampaignStatus, string> = {
   draft: "Draft",
+  pending_approval: "Waiting for approval",
   scheduled: "Scheduled",
   active: "Active",
   paused: "Paused",
@@ -61,6 +70,7 @@ export const CAMPAIGN_STATUS_LABELS: Record<CampaignStatus, string> = {
 /** Tailwind classes of the status badge: colour is never the only signal (the label is shown). */
 export const CAMPAIGN_STATUS_STYLE: Record<CampaignStatus, string> = {
   draft: "bg-slate-100 text-slate-700",
+  pending_approval: "bg-violet-100 text-violet-800",
   scheduled: "bg-sky-100 text-sky-800",
   active: "bg-emerald-100 text-emerald-800",
   paused: "bg-amber-100 text-amber-900",
@@ -70,7 +80,9 @@ export const CAMPAIGN_STATUS_STYLE: Record<CampaignStatus, string> = {
 
 export const CAMPAIGN_STATUS_HINTS: Record<CampaignStatus, string> = {
   draft: "Being prepared. Only managers and administrators can see it.",
-  scheduled: "Planned to start on its start date.",
+  pending_approval:
+    "Sent for approval. A different sales manager must approve it before it can run.",
+  scheduled: "Approved and planned to start on its start date.",
   active: "Running. The whole sales team can see it.",
   paused: "Stopped for now. It can be resumed.",
   completed: "Finished. It can only be archived.",
@@ -100,20 +112,13 @@ export type CampaignStep = {
 const STEPS: Record<CampaignStatus, CampaignStep[]> = {
   draft: [
     {
-      target: "scheduled",
-      label: "Schedule",
-      title: "Schedule this campaign?",
+      // Not a plain status move: it runs the "send for approval" action (see the page).
+      target: "pending_approval",
+      label: "Send for approval",
+      title: "Send this campaign for approval?",
       description:
-        "It needs a start date. It will be shown to the team once it is started.",
+        "It needs a start date and an audience. A different sales manager must approve it before it can be scheduled or started. You cannot edit it while it waits.",
       variant: "primary",
-    },
-    {
-      target: "active",
-      label: "Start now",
-      title: "Start this campaign now?",
-      description:
-        "From now on the whole sales team can see it. Nothing is sent in this version.",
-      variant: "secondary",
     },
     {
       target: "archived",
@@ -123,6 +128,15 @@ const STEPS: Record<CampaignStatus, CampaignStep[]> = {
         "It disappears from the lists. An administrator can restore it later.",
       variant: "secondary",
       admin: true,
+    },
+  ],
+  pending_approval: [
+    {
+      target: "draft",
+      label: "Withdraw",
+      title: "Withdraw this request?",
+      description: "It goes back to draft and can be edited again.",
+      variant: "secondary",
     },
   ],
   scheduled: [
@@ -137,7 +151,8 @@ const STEPS: Record<CampaignStatus, CampaignStep[]> = {
       target: "draft",
       label: "Back to draft",
       title: "Move back to draft?",
-      description: "It is no longer scheduled.",
+      description:
+        "It is no longer scheduled and loses its approval. It must be sent for approval again.",
       variant: "secondary",
     },
     {
@@ -212,6 +227,22 @@ export function campaignSteps(
 ): CampaignStep[] {
   if (!can.write) return [];
   return STEPS[status].filter((step) => !step.admin || can.archive);
+}
+
+/**
+ * May this person decide on the request? Display only. Nobody approves what they sent
+ * themselves; the API and the database enforce it.
+ */
+export function canDecide(
+  campaign: Pick<Campaign, "status" | "submitted_by">,
+  me: { user_id: string | null },
+  approver: boolean,
+): boolean {
+  return (
+    approver &&
+    campaign.status === "pending_approval" &&
+    campaign.submitted_by !== me.user_id
+  );
 }
 
 /** Can the details of a campaign in this state still be edited? (The API checks again.) */

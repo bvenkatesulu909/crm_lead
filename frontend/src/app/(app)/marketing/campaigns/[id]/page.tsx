@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { CampaignActions } from "@/components/campaign-actions";
+import { CampaignApproval } from "@/components/campaign-approval";
 import { CampaignStatusBadge } from "@/components/campaign-view";
 import { AudienceSummary } from "@/components/segment-views";
 import { Card, Forbidden, SuccessAlert } from "@/components/ui";
@@ -12,12 +13,14 @@ import { formatDate, formatDateTime } from "@/lib/format";
 import {
   CAMPAIGN_STATUS_HINTS,
   campaignPeriod,
+  canDecide,
   channelLabel,
   isEditable,
   type Campaign,
   type CampaignStatus,
 } from "@/lib/marketing";
 import {
+  canApproveMarketing,
   canArchiveMarketing,
   canReadMarketing,
   canWriteMarketing,
@@ -25,7 +28,7 @@ import {
 import type { Segment } from "@/lib/segments";
 import { apiFetch, getMe } from "@/lib/server/api";
 
-import { campaignStep } from "../../actions";
+import { approveCampaign, campaignStep, rejectCampaign } from "../../actions";
 
 export const metadata: Metadata = { title: "Campaign" };
 
@@ -34,6 +37,9 @@ const DONE: Record<string, string> = {
   created: "The campaign was created as a draft.",
   updated: "Your changes were saved.",
   draft: "The campaign is a draft.",
+  submitted: "Sent for approval. A different sales manager must now decide.",
+  approved: "Approved. The campaign is scheduled.",
+  rejected: "Rejected. The campaign is a draft again, with your reason.",
   scheduled: "The campaign is scheduled.",
   started: "The campaign is active. The whole sales team can see it.",
   paused: "The campaign is paused.",
@@ -68,6 +74,7 @@ export default async function CampaignPage({
     campaignStep.bind(null, campaign.id, campaign.version, target);
   const act = {
     draft: step("draft"),
+    pending_approval: step("pending_approval"),
     scheduled: step("scheduled"),
     active: step("active"),
     paused: step("paused"),
@@ -83,9 +90,20 @@ export default async function CampaignPage({
           `/marketing/segments/${campaign.segment_id}`,
         ).catch(() => null)
       : null;
+  const decide = canDecide(campaign, me, canApproveMarketing(me));
+  const sentByMe =
+    campaign.status === "pending_approval" &&
+    can.write &&
+    campaign.submitted_by === me.user_id;
   const details: [string, ReactNode][] = [
     ["Channel", channelLabel(campaign.channel)],
     ["Period", campaignPeriod(campaign, formatDate)],
+    ...(campaign.submitted_at
+      ? ([["Sent for approval", formatDateTime(campaign.submitted_at)]] as [string, ReactNode][])
+      : []),
+    ...(campaign.approved_at
+      ? ([["Approved", formatDateTime(campaign.approved_at)]] as [string, ReactNode][])
+      : []),
     ["Created", formatDateTime(campaign.created_at)],
     ["Last changed", formatDateTime(campaign.updated_at)],
     ...(campaign.archived_at
@@ -117,6 +135,30 @@ export default async function CampaignPage({
           act={act}
         />
       </div>
+
+      {decide && (
+        <CampaignApproval
+          key={campaign.version}
+          approve={approveCampaign.bind(null, campaign.id, campaign.version)}
+          reject={rejectCampaign.bind(null, campaign.id, campaign.version)}
+        />
+      )}
+      {sentByMe && (
+        <p className="mb-6 rounded-md bg-violet-50 px-4 py-3 text-sm text-violet-900">
+          You sent this campaign for approval. A different sales manager must
+          decide; you can withdraw it to edit it again.
+        </p>
+      )}
+      {campaign.status === "draft" && campaign.decision_note && can.write && (
+        <div
+          role="note"
+          className="mb-6 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+        >
+          <p className="font-medium">The last request was rejected. Reason:</p>
+          {/* Plain text only: React escapes it, and line breaks are kept. */}
+          <p className="mt-1 whitespace-pre-line">{campaign.decision_note}</p>
+        </div>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">

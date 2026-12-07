@@ -1,12 +1,20 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import {
+  expect,
+  test,
+  type Browser,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 
 import { USERS, login, requireCredentials, uniqueName } from "./helpers";
 
 /**
  * Marketing campaigns (Sprint 1), end to end.
- * A manager creates a draft, schedules it and starts it; sales agents see only the active
- * campaign (a draft is "not found" for them, by address too); an agent has no way to create or
- * change anything; only an administrator archives; support staff have no Marketing entry at all.
+ * A manager creates a draft and sends it for approval; nobody (not the sender, not an
+ * administrator) can approve it but a DIFFERENT sales manager, who may reject it with a reason or
+ * approve it; then the first manager starts it. Sales agents see only the active campaign (a draft
+ * is "not found" for them, by address too); an agent has no way to create or change anything; only
+ * an administrator archives; support staff have no Marketing entry at all.
  * Creates clearly fictional "E2E…" records. Nothing is sent to anyone: Sprint 1 has no sending.
  */
 test.beforeEach(() => requireCredentials());
@@ -23,23 +31,50 @@ const actions = (page: Page) =>
 const isoDay = (offset: number) =>
   new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
 
-/** Confirms a step in its dialog (the trigger and the confirm button share the label). */
-async function step(page: Page, label: string) {
-  await actions(page).getByRole("button", { name: label }).click();
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: label, exact: true })
-    .click();
+/**
+ * Opens a dialog from a trigger button and confirms it. A click that lands before the page is
+ * interactive is lost (the dialog never opens), so the click is repeated until the dialog shows.
+ */
+async function confirmIn(page: Page, group: Locator, label: string) {
+  const dialog = page.getByRole("dialog");
+  await expect(async () => {
+    if (!(await dialog.isVisible()))
+      await group.getByRole("button", { name: label }).click();
+    await expect(dialog).toBeVisible({ timeout: 3_000 });
+  }).toPass({ timeout: 30_000 });
+  await dialog.getByRole("button", { name: label, exact: true }).click();
 }
+
+/** Confirms a step in its dialog (the trigger and the confirm button share the label). */
+const step = (page: Page, label: string) =>
+  confirmIn(page, actions(page), label);
+
+/** Confirms a button of the approval panel (the trigger and the dialog's button share the label). */
+const decide = (page: Page, label: string) =>
+  confirmIn(page, page.getByRole("region", { name: "Approval decision" }), label);
 
 test("a manager runs a campaign from draft to completed and an admin archives it", async ({
   browser,
 }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(360_000);
   const name = uniqueName("E2E campaign ");
+  const audience = uniqueName("E2E audience ");
+
+  // A campaign needs an audience before it can be sent for approval.
+  const manager = await signedIn(
+    browser,
+    USERS.manager,
+    "/marketing/segments/new",
+  );
+  await manager.getByLabel("Name").fill(audience);
+  await manager.getByRole("checkbox", { name: "Dutch" }).check();
+  await manager.getByRole("button", { name: "Save segment" }).click();
+  await expect(manager.getByRole("status")).toContainText(
+    "The segment was saved.",
+  );
 
   // 1. The form checks what it can before sending, and the API refuses what it must.
-  const manager = await signedIn(browser, USERS.manager, "/marketing");
+  await manager.goto("/marketing");
   await expect(
     manager.getByRole("heading", { name: "Marketing", level: 1 }),
   ).toBeVisible();
@@ -67,6 +102,7 @@ test("a manager runs a campaign from draft to completed and an admin archives it
   await manager
     .getByLabel(/Description/)
     .fill("Festive offer.\n<script>alert(1)</script>");
+  await manager.getByLabel(/Audience/).selectOption({ label: audience });
   await manager.getByRole("button", { name: "Create draft" }).click();
   await expect(manager.getByRole("status")).toContainText(
     "The campaign was created as a draft.",
@@ -78,13 +114,15 @@ test("a manager runs a campaign from draft to completed and an admin archives it
   ).toBeVisible();
   // The description is plain text: the tag is shown as typed, nothing runs.
   await expect(manager.getByText("<script>alert(1)</script>")).toBeVisible();
-  // A manager schedules and starts, but is not offered Archive.
+  // A manager can only send a draft for approval: no way to schedule or start it directly,
+  // and no Archive.
   await expect(
-    actions(manager).getByRole("button", { name: "Schedule" }),
+    actions(manager).getByRole("button", { name: "Send for approval" }),
   ).toBeVisible();
-  await expect(
-    actions(manager).getByRole("button", { name: "Archive" }),
-  ).toHaveCount(0);
+  for (const label of ["Schedule", "Start now", "Archive"])
+    await expect(
+      actions(manager).getByRole("button", { name: label }),
+    ).toHaveCount(0);
 
   // 2. A sales agent cannot see the draft: not in the list, not by its address.
   const agent = await signedIn(browser, USERS.agent1, "/marketing/campaigns");
@@ -96,11 +134,64 @@ test("a manager runs a campaign from draft to completed and an admin archives it
   ).toBeVisible();
   await expect(agent.getByRole("heading", { name, level: 1 })).toHaveCount(0);
 
-  // 3. The manager schedules it - still hidden from agents - then starts it.
-  await step(manager, "Schedule");
-  await expect(manager.getByRole("status")).toContainText(
+  // 3. The manager sends it for approval. The sender cannot approve it, and neither can an
+  // administrator; a different sales manager can.
+  await step(manager, "Send for approval");
+  await expect(manager.getByRole("status")).toContainText("Sent for approval");
+  await expect(
+    manager.getByText("Waiting for approval", { exact: true }).first(),
+  ).toBeVisible();
+  await expect(
+    manager.getByRole("region", { name: "Approval decision" }),
+  ).toHaveCount(0);
+  await expect(
+    manager.getByText(/different sales manager must decide/),
+  ).toBeVisible();
+  // While it waits it cannot be edited.
+  await expect(manager.getByRole("link", { name: "Edit" })).toHaveCount(0);
+
+  const admin = await signedIn(browser, USERS.admin, address);
+  await expect(
+    admin.getByText("Waiting for approval", { exact: true }).first(),
+  ).toBeVisible();
+  await expect(
+    admin.getByRole("region", { name: "Approval decision" }),
+  ).toHaveCount(0);
+
+  // 3b. The second manager rejects it - a reason is required - and the author sees the reason.
+  const second = await signedIn(browser, USERS.manager2, address);
+  const panel = second.getByRole("region", { name: "Approval decision" });
+  await panel.getByRole("button", { name: "Reject" }).click();
+  await second
+    .getByRole("dialog")
+    .getByRole("button", { name: "Reject", exact: true })
+    .click();
+  await expect(second.getByText(/Give a reason/)).toBeVisible();
+  await second
+    .getByRole("dialog")
+    .getByLabel("Reason")
+    .fill("Please check the dates.\n<b>not bold</b>");
+  await second
+    .getByRole("dialog")
+    .getByRole("button", { name: "Reject", exact: true })
+    .click();
+  await expect(second.getByRole("status")).toContainText("Rejected");
+  await manager.reload();
+  await expect(
+    manager.getByText("Draft", { exact: true }).first(),
+  ).toBeVisible();
+  await expect(manager.getByText("Please check the dates.")).toBeVisible();
+  await expect(manager.getByText("<b>not bold</b>")).toBeVisible(); // plain text
+
+  // 3c. Sent again, the second manager approves; it is scheduled - still hidden from agents.
+  await step(manager, "Send for approval");
+  await expect(manager.getByRole("status")).toContainText("Sent for approval");
+  await second.reload();
+  await decide(second, "Approve");
+  await expect(second.getByRole("status")).toContainText(
     "The campaign is scheduled.",
   );
+  await manager.reload();
   await expect(
     manager.getByText("Scheduled", { exact: true }).first(),
   ).toBeVisible();
@@ -162,7 +253,7 @@ test("a manager runs a campaign from draft to completed and an admin archives it
     actions(manager).getByRole("button", { name: "Archive" }),
   ).toHaveCount(0);
 
-  const admin = await signedIn(browser, USERS.admin, address);
+  await admin.goto(address);
   await step(admin, "Archive");
   await expect(admin.getByRole("status")).toContainText(
     "The campaign was archived.",

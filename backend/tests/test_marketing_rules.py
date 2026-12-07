@@ -79,9 +79,9 @@ def test_unknown_status_is_refused() -> None:
 @pytest.mark.parametrize(
     "current, target",
     [
-        ("draft", "scheduled"),
-        ("draft", "active"),
+        ("draft", "pending_approval"),
         ("draft", "archived"),
+        ("pending_approval", "draft"),  # withdrawn
         ("scheduled", "active"),
         ("scheduled", "draft"),
         ("scheduled", "archived"),
@@ -100,6 +100,13 @@ def test_allowed_status_moves(current: str, target: str) -> None:
 @pytest.mark.parametrize(
     "current, target",
     [
+        # Approval is the only way to "scheduled" and "active": no plain move reaches them.
+        ("draft", "scheduled"),
+        ("draft", "active"),
+        ("pending_approval", "scheduled"),
+        ("pending_approval", "active"),
+        ("pending_approval", "archived"),
+        ("archived", "pending_approval"),
         ("draft", "paused"),
         ("draft", "completed"),
         ("active", "draft"),
@@ -127,3 +134,10 @@ def test_every_status_has_a_row_in_the_move_table() -> None:
 
 def test_only_active_campaigns_are_visible_to_agents() -> None:
     assert [s for s in ALL_STATUSES if rules.is_visible_to_agent(s)] == ["active"]
+
+
+def test_decision_note_is_required_and_clean() -> None:
+    assert rules.clean_decision_note("  Fix the audience  ") == "Fix the audience"
+    for bad in ("", "   ", "x" * (rules.DECISION_NOTE_MAX + 1), "hidden​char"):
+        with pytest.raises(rules.InvalidCampaignError):
+            rules.clean_decision_note(bad)

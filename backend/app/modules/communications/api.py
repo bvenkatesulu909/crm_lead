@@ -16,6 +16,8 @@ from app.modules.communications import consent_service, follow_up_rules, reposit
 EMAIL_JOB = service.EMAIL_JOB
 
 __all__ = [
+    "active_template_exists",
+    "template_labels",
     "EMAIL_JOB",
     "consent_service",
     "email_failed_handler",
@@ -101,6 +103,18 @@ def send_follow_up(
         template_id=template_id,
         hourly_limit=_emails_per_hour(),
     )
+
+
+def active_template_exists(session: Session, tenant_id: uuid.UUID, template_id: uuid.UUID) -> bool:
+    """An active template of this organisation (the only kind a campaign is given)."""
+    return repository.active_template_exists(session, tenant_id, template_id)
+
+
+def template_labels(
+    session: Session, tenant_id: uuid.UUID, ids: set[uuid.UUID]
+) -> dict[uuid.UUID, tuple[str, bool]]:
+    """{template id: (name, is_active)}, for showing a campaign's template."""
+    return repository.template_labels(session, tenant_id, ids)
 
 
 def queued_text(

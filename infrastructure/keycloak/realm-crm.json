@@ -247,6 +247,25 @@
       ]
     },
     {
+      "id": "a1000000-0000-4000-8000-000000000008",
+      "username": "alpha.manager2",
+      "email": "manager2@alpha.example.test",
+      "emailVerified": true,
+      "firstName": "Jordan",
+      "lastName": "Manager",
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${CRM_DEV_USER_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "sales_manager"
+      ]
+    },
+    {
       "id": "a1000000-0000-4000-8000-000000000003",
       "username": "alpha.agent1",
       "email": "agent1@alpha.example.test",

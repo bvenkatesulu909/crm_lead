@@ -64,6 +64,20 @@ def active_template_exists(session: Session, tenant_id: uuid.UUID, template_id: 
     )
 
 
+def template_labels(
+    session: Session, tenant_id: uuid.UUID, ids: set[uuid.UUID]
+) -> dict[uuid.UUID, tuple[str, bool]]:
+    """{template id: (name, is_active)} for these ids, in one query."""
+    if not ids:
+        return {}
+    rows = session.execute(
+        select(EmailTemplate.id, EmailTemplate.name, EmailTemplate.is_active).where(
+            EmailTemplate.tenant_id == tenant_id, EmailTemplate.id.in_(ids)
+        )
+    )
+    return {row.id: (row.name, bool(row.is_active)) for row in rows}
+
+
 def get_readable_template(
     session: Session, principal: Principal, template_id: uuid.UUID
 ) -> EmailTemplate | None:

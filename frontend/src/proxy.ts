@@ -63,8 +63,8 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   // Everything except the login flow itself, the login page, the public website chat (page
-  // and its route, ADR 0013) and static files.
+  // and its route, ADR 0013), the public unsubscribe page (ADR 0043) and static files.
   matcher: [
-    "/((?!api/auth|api/public-chat|chat|login|_next/static|_next/image|favicon\\.ico|.*\\.(?:svg|png|ico)$).*)",
+    "/((?!api/auth|api/public-chat|chat|unsubscribe|login|_next/static|_next/image|favicon\\.ico|.*\\.(?:svg|png|ico)$).*)",
   ],
 };

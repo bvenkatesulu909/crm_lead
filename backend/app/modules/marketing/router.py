@@ -36,7 +36,10 @@ Approver = Annotated[Principal, Depends(require_any_permission(Permission.MARKET
 
 
 def _read(
-    item: Campaign, labels: dict[uuid.UUID, tuple[str, bool]], principal: Principal
+    item: Campaign,
+    labels: dict[uuid.UUID, tuple[str, bool]],
+    template_labels: dict[uuid.UUID, tuple[str, bool]],
+    principal: Principal,
 ) -> CampaignRead:
     """The campaign with its segment's name - only for people who may change campaigns."""
     read = CampaignRead.model_validate(item)
@@ -54,20 +57,39 @@ def _read(
     label = labels.get(item.segment_id) if item.segment_id is not None else None
     if label is None:
         # Sales agents (and a segment that cannot be found) get no audience information at all.
-        return read.model_copy(
+        read = read.model_copy(
             update={"segment_id": None, "segment_name": None, "segment_archived": False}
+        )
+    else:
+        read = read.model_copy(
+            update={
+                "segment_id": item.segment_id,
+                "segment_name": label[0],
+                "segment_archived": label[1],
+            }
+        )
+    template = template_labels.get(item.template_id) if item.template_id is not None else None
+    if template is None:
+        # The same for the message text: nothing for sales agents or a template not found.
+        return read.model_copy(
+            update={"template_id": None, "template_name": None, "template_inactive": False}
         )
     return read.model_copy(
         update={
-            "segment_id": item.segment_id,
-            "segment_name": label[0],
-            "segment_archived": label[1],
+            "template_id": item.template_id,
+            "template_name": template[0],
+            "template_inactive": not template[1],
         }
     )
 
 
 def _one(session: Session, principal: Principal, item: Campaign) -> CampaignRead:
-    return _read(item, service.segment_labels(session, principal, [item]), principal)
+    return _read(
+        item,
+        service.segment_labels(session, principal, [item]),
+        service.template_labels(session, principal, [item]),
+        principal,
+    )
 
 
 @router.get("/summary", summary="Campaign counts for the Marketing dashboard")
@@ -107,8 +129,9 @@ def list_campaigns(
         offset=offset,
     )
     labels = service.segment_labels(session, principal, items)
+    templates = service.template_labels(session, principal, items)
     return CampaignPage(
-        items=[_read(i, labels, principal) for i in items],
+        items=[_read(i, labels, templates, principal) for i in items],
         total=total,
         limit=limit,
         offset=offset,
@@ -131,6 +154,7 @@ def create_campaign(body: CampaignCreate, principal: Writer, session: Db) -> Cam
         start_date=body.start_date,
         end_date=body.end_date,
         segment_id=body.segment_id,
+        template_id=body.template_id,
     )
     session.commit()
     return _one(session, principal, item)

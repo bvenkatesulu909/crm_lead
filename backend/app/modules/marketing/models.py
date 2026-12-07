@@ -60,6 +60,12 @@ class Campaign(UUIDPrimaryKeyMixin, TenantOwnedMixin, TimestampMixin, VersionedM
         ForeignKeyConstraint(
             ["tenant_id", "segment_id"], ["segments.tenant_id", "segments.id"], ondelete="RESTRICT"
         ),
+        # The message text: the database refuses another organisation's template (composite key).
+        ForeignKeyConstraint(
+            ["tenant_id", "template_id"],
+            ["email_templates.tenant_id", "email_templates.id"],
+            ondelete="RESTRICT",
+        ),
         CheckConstraint(f"char_length(name) BETWEEN 1 AND {rules.NAME_MAX}", name="name_length"),
         CheckConstraint(
             f"description IS NULL OR char_length(description) <= {rules.DESCRIPTION_MAX}",
@@ -93,6 +99,12 @@ class Campaign(UUIDPrimaryKeyMixin, TenantOwnedMixin, TimestampMixin, VersionedM
             "segment_id",
             postgresql_where=text("segment_id IS NOT NULL"),
         ),
+        Index(
+            "ix_campaigns_tenant_id_template_id",
+            "tenant_id",
+            "template_id",
+            postgresql_where=text("template_id IS NOT NULL"),
+        ),
         Index("ix_campaigns_tenant_id_created_at", "tenant_id", text("created_at DESC")),
     )
 
@@ -105,6 +117,7 @@ class Campaign(UUIDPrimaryKeyMixin, TenantOwnedMixin, TimestampMixin, VersionedM
     created_by: Mapped[uuid.UUID] = mapped_column(Uuid)
     archived_at: Mapped[datetime | None] = mapped_column(default=None)
     segment_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, default=None)
+    template_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, default=None)
     submitted_by: Mapped[uuid.UUID | None] = mapped_column(Uuid, default=None)
     submitted_at: Mapped[datetime | None] = mapped_column(default=None)
     approved_by: Mapped[uuid.UUID | None] = mapped_column(Uuid, default=None)

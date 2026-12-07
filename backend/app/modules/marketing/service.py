@@ -18,13 +18,14 @@ from app.core.audit import record_audit
 from app.core.auth.principal import Principal
 from app.core.auth.rbac import Permission
 from app.core.errors import ConflictError, DomainError, ForbiddenError, NotFoundError
+from app.modules.communications import api as communications_api
 from app.modules.marketing import repository, rules
 from app.modules.marketing.models import Campaign
 
 ENTITY = "campaign"
 EDITABLE_STATES = frozenset({"draft", "scheduled", "active", "paused"})
 CHANNEL_EDITABLE_STATES = frozenset({"draft", "scheduled"})
-CLEARABLE = frozenset({"description", "start_date", "end_date", "segment_id"})
+CLEARABLE = frozenset({"description", "start_date", "end_date", "segment_id", "template_id"})
 MAX_PAGE = 100
 
 
@@ -55,6 +56,15 @@ class NameTakenError(ConflictError):
 
 class InvalidStatusMoveError(ConflictError):
     code = "invalid_status_move"
+
+
+class TemplateNotAvailableError(DomainError):
+    status_code = 422
+    code = "template_not_available"
+
+    def __init__(self) -> None:
+        # The same words for a made-up id, another organisation's template and an inactive one.
+        super().__init__("Choose an e-mail template that exists and is active.")
 
 
 class SegmentNotAvailableError(DomainError):
@@ -166,6 +176,7 @@ def create_campaign(
     start_date: date | None,
     end_date: date | None,
     segment_id: uuid.UUID | None = None,
+    template_id: uuid.UUID | None = None,
 ) -> Campaign:
     tenant_id = _require(principal, Permission.MARKETING_WRITE, "You may not create campaigns.")
     created_by = principal.user_id
@@ -176,6 +187,7 @@ def create_campaign(
     if repository.name_taken(session, tenant_id, clean_name):
         raise NameTakenError
     _check_segment(session, tenant_id, segment_id)
+    _check_template(session, tenant_id, template_id)
     item = Campaign(
         tenant_id=tenant_id,
         created_by=created_by,
@@ -186,6 +198,7 @@ def create_campaign(
         start_date=start_date,
         end_date=end_date,
         segment_id=segment_id,
+        template_id=template_id,
     )
     session.add(item)
     session.flush()
@@ -200,6 +213,7 @@ def create_campaign(
             "channel": clean_channel,
             "status": "draft",
             **({"segment_id": segment_id} if segment_id is not None else {}),
+            **({"template_id": template_id} if template_id is not None else {}),
         },
     )
     return item
@@ -210,6 +224,23 @@ def _check_segment(session: Session, tenant_id: uuid.UUID, segment_id: uuid.UUID
         session, tenant_id, segment_id
     ):
         raise SegmentNotAvailableError
+
+
+def _check_template(session: Session, tenant_id: uuid.UUID, template_id: uuid.UUID | None) -> None:
+    if template_id is not None and not communications_api.active_template_exists(
+        session, tenant_id, template_id
+    ):
+        raise TemplateNotAvailableError
+
+
+def template_labels(
+    session: Session, principal: Principal, items: list[Campaign]
+) -> dict[uuid.UUID, tuple[str, bool]]:
+    """Names of the templates these campaigns use - only for people who may change campaigns."""
+    if _active_only(principal) or principal.tenant_id is None:
+        return {}
+    ids = {c.template_id for c in items if c.template_id is not None}
+    return communications_api.template_labels(session, principal.tenant_id, ids)
 
 
 def segment_labels(
@@ -247,7 +278,9 @@ def update_campaign(
     if item.version != version:
         raise VersionConflictError
     if set(clear) - CLEARABLE or any(fields.get(f) is not None for f in clear):
-        raise InvalidCampaignError("Only the description, dates and segment can be cleared.")
+        raise InvalidCampaignError(
+            "Only the description, dates, segment and template can be cleared."
+        )
 
     new_name, new_description, new_channel = _check_values(
         _next(item, "name", fields, clear),
@@ -257,6 +290,7 @@ def update_campaign(
     new_start = _next(item, "start_date", fields, clear)
     new_end = _next(item, "end_date", fields, clear)
     new_segment = _next(item, "segment_id", fields, clear)
+    new_template = _next(item, "template_id", fields, clear)
     _check_dates(new_start, new_end)
     if new_channel != item.channel and item.status not in CHANNEL_EDITABLE_STATES:
         raise NotEditableError(
@@ -269,6 +303,13 @@ def update_campaign(
             )
         # A segment archived after it was attached may stay; a newly chosen one must be live.
         _check_segment(session, tenant_id, new_segment)
+    if new_template != item.template_id:
+        if item.status not in CHANNEL_EDITABLE_STATES:
+            raise NotEditableError(
+                "The template can only change while a campaign is draft or scheduled."
+            )
+        # A template deactivated after it was attached may stay; a newly chosen one must be active.
+        _check_template(session, tenant_id, new_template)
     if new_name.lower() != item.name.lower() and repository.name_taken(
         session, tenant_id, new_name, except_id=item.id
     ):
@@ -281,6 +322,7 @@ def update_campaign(
         "start_date": (item.start_date, new_start),
         "end_date": (item.end_date, new_end),
         "segment_id": (item.segment_id, new_segment),
+        "template_id": (item.template_id, new_template),
     }
     changed = [field for field, (before, after) in pairs.items() if before != after]
     if not changed:
@@ -288,6 +330,7 @@ def update_campaign(
     item.name, item.description, item.channel = new_name, new_description, new_channel
     item.start_date, item.end_date = new_start, new_end
     item.segment_id = new_segment
+    item.template_id = new_template
     was_scheduled = item.status == "scheduled"
     if was_scheduled:
         # The approval covered what was approved: any change sends the campaign back to draft.

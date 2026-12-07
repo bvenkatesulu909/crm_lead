@@ -3633,6 +3633,18 @@
               }
             ],
             "title": "Start Date"
+          },
+          "template_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Id"
           }
         },
         "required": [
@@ -3863,6 +3875,34 @@
             ],
             "title": "Submitted By"
           },
+          "template_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Id"
+          },
+          "template_inactive": {
+            "default": false,
+            "title": "Template Inactive",
+            "type": "boolean"
+          },
+          "template_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Name"
+          },
           "updated_at": {
             "format": "date-time",
             "title": "Updated At",
@@ -3961,7 +4001,7 @@
             "items": {
               "type": "string"
             },
-            "maxItems": 4,
+            "maxItems": 5,
             "title": "Clear",
             "type": "array"
           },
@@ -4025,6 +4065,18 @@
               }
             ],
             "title": "Start Date"
+          },
+          "template_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Id"
           },
           "version": {
             "minimum": 1.0,

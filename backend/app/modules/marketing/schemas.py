@@ -18,6 +18,7 @@ class CampaignCreate(BaseModel):
     start_date: date | None = None
     end_date: date | None = None
     segment_id: uuid.UUID | None = None
+    template_id: uuid.UUID | None = None
 
 
 class CampaignUpdate(BaseModel):
@@ -30,8 +31,9 @@ class CampaignUpdate(BaseModel):
     start_date: date | None = None
     end_date: date | None = None
     segment_id: uuid.UUID | None = None
-    # The description, the dates and the segment may be emptied on purpose: name the fields here.
-    clear: list[str] = Field(default_factory=list, max_length=4)
+    template_id: uuid.UUID | None = None
+    # The description, the dates, the segment and the template may be emptied on purpose.
+    clear: list[str] = Field(default_factory=list, max_length=5)
 
 
 class CampaignStatusChange(BaseModel):
@@ -76,6 +78,10 @@ class CampaignRead(BaseModel):
     segment_id: uuid.UUID | None = None
     segment_name: str | None = None
     segment_archived: bool = False
+    # The message text, shown to the same people and hidden from sales agents in the same way.
+    template_id: uuid.UUID | None = None
+    template_name: str | None = None
+    template_inactive: bool = False
 
 
 class CampaignPage(BaseModel):

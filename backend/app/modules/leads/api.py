@@ -7,7 +7,7 @@ their own leads.
 import re
 import uuid
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from pydantic import ValidationError
@@ -60,6 +60,7 @@ __all__ = [
     "web_leads_by_month",
     "create_lead_from_website",
     "email_consent_withdrawn",
+    "set_email_consent",
     "email_state",
     "FollowUpFacts",
     "follow_up_facts",
@@ -616,3 +617,15 @@ def apply_company_details(
             "evidence_id": str(evidence_id),
         },
     )
+
+
+def set_email_consent(
+    session: Session, tenant_id: uuid.UUID, lead_id: uuid.UUID, status: str
+) -> None:
+    """Sets the lead's e-mail consent from a signed link (ADR 0043, MK1), dated by the server.
+    The caller has bound a reader, so the leads policy still applies to the lookup."""
+    lead = session.scalar(select(Lead).where(Lead.tenant_id == tenant_id, Lead.id == lead_id))
+    if lead is None:
+        return
+    lead.email_consent = status
+    lead.email_consent_at = None if status == "unknown" else datetime.now(UTC)

@@ -160,6 +160,23 @@ def _account_event(
 # --- use cases --------------------------------------------------------------------------
 
 
+def _ledger(
+    session: Session, principal: Principal, contact: Contact, status: str, source: str
+) -> None:
+    """Keeps the consent ledger (ADR 0043) in step with the contact, in the same transaction.
+    Imported here, not at the top: the communications module itself imports this one."""
+    from app.modules.communications import api as communications_api
+
+    communications_api.consent_service.record_consent(
+        session,
+        tenant_id=contact.tenant_id,
+        contact_id=contact.id,
+        status=status,
+        source=source,
+        user_id=principal.user_id,
+    )
+
+
 def create_contact(session: Session, principal: Principal, data: ContactCreate) -> Contact:
     tenant_id = _tenant(principal)
     if data.owner_id is not None:
@@ -178,6 +195,7 @@ def create_contact(session: Session, principal: Principal, data: ContactCreate) 
     contact = Contact(id=uuid.uuid4(), tenant_id=tenant_id, owner_id=owner_id, **values)
     if contact.email_consent not in (None, "unknown"):
         contact.email_consent_at = datetime.now(UTC)
+        _ledger(session, principal, contact, contact.email_consent, "staff")
     # Timeline order: first "contact added", then (if so) "primary contact changed".
     if contact.account_id is not None:
         _account_event(session, principal, contact.account_id, "account.contact_added", contact)
@@ -277,6 +295,7 @@ def update_contact(
         raise InvalidContactError("Only a contact linked to an account can be its primary contact.")
     if before["email_consent"] != contact.email_consent:
         contact.email_consent_at = None if contact.email_consent == "unknown" else datetime.now(UTC)
+        _ledger(session, principal, contact, contact.email_consent, "staff")
     changed = diff(before, _snapshot(contact))
     if changed:
         record_audit(

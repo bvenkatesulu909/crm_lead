@@ -177,6 +177,31 @@ Tests: `frontend/src/lib/segments.test.tsx` (51), `frontend/e2e/segments.spec.ts
 contacts - agreed, not asked, opted out, agreed without an address - and checks that exactly one more person is
 reached), and one new backend test for `archived_only`.
 
+## MK1a: consent writer, suppression list and the unsubscribe link (2026-12-03)
+
+First half of roadmap step MK1 (`docs/roadmap-marketing-erp.md`). Backend only; nothing is sent yet.
+
+- **The ledger is now written.** Whenever staff change a contact's or lead's e-mail consent, the
+  same transaction appends a row to `communication_consents` (source `staff`, who did it). Setting an
+  answer back to "unknown" is written as `withdrawn`: the ledger never says yes after a reset.
+- **Suppression list** (`email_suppressions`, migration 0092): addresses that never receive marketing
+  e-mail - `unsubscribed`, `bounced`, `complained`, `manual`. Only the SHA-256 of the lower-cased
+  address is stored. One active entry per address and organisation; the database refuses DELETE,
+  TRUNCATE and any edit except lifting an entry once. An administrator (`marketing:archive`) lifts an
+  entry with a reason; the row stays as history, is audited (without the address), and the person's own
+  consent is not changed - they must say yes again.
+- **Signed unsubscribe links** (`unsubscribe_rules.py`): the link names the organisation, one contact
+  or one lead and the channel, signed with `CRM_UNSUBSCRIBE_SECRET` (32+ characters; without it every
+  link answers 503). A forged, edited, old (`CRM_UNSUBSCRIBE_LINK_DAYS`, 730) or unknown link gets one
+  and the same 400 `invalid_unsubscribe_link` and changes nothing.
+- **Public endpoint** `/api/v1/public/unsubscribe/{token}`: `POST` withdraws consent, appends a ledger
+  row (`unsubscribe_link`), suppresses the address and audits `consent.unsubscribed`, all in one
+  transaction, as the organisation's Automation identity; safe to repeat. `GET` only says whether the
+  link is valid, so a mail scanner opening links cannot unsubscribe anyone.
+- **Not yet (MK1b):** the public page `/unsubscribe/{token}` and the `List-Unsubscribe` headers (the
+  sending step), an administrators' list-and-lift screen, and the check that makes the sending step
+  refuse suppressed addresses (MK4). Nothing reads the ledger or the list for sending yet.
+
 ## Not in Sprint 1
 
 Sending anything, templates (they will come from the Communication Center, ADR 0012),

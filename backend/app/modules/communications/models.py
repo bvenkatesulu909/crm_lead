@@ -38,7 +38,7 @@ from app.core.models import (
     UUIDPrimaryKeyMixin,
     VersionedMixin,
 )
-from app.modules.communications import consent_rules
+from app.modules.communications import consent_rules, unsubscribe_rules
 
 DIRECTIONS = ("outbound", "inbound_logged")
 MESSAGE_STATUSES = ("queued", "sent", "failed", "logged")
@@ -217,3 +217,43 @@ class CommunicationConsent(UUIDPrimaryKeyMixin, TenantOwnedMixin, Base):
     recorded_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, default=None)
     recorded_at: Mapped[datetime] = mapped_column(server_default=func.clock_timestamp())
     seq: Mapped[int] = mapped_column(BigInteger, Identity(always=True))
+
+
+class EmailSuppression(UUIDPrimaryKeyMixin, TenantOwnedMixin, Base):
+    """An address that must never receive marketing e-mail (ADR 0043, MK1). Only the SHA-256 of
+    the address is kept. Insert-only, except that an administrator may lift an entry once: the
+    row then says when and by whom, and stays as history."""
+
+    __tablename__ = "email_suppressions"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "id"),
+        _fk("created_by_user_id", "users"),
+        _fk("lifted_by_user_id", "users"),
+        CheckConstraint("address_hash ~ '^[0-9a-f]{64}$'", name="address_hash_shape"),
+        CheckConstraint(
+            f"reason IN {unsubscribe_rules.SUPPRESSION_REASONS}", name="reason_allowed"
+        ),
+        CheckConstraint("source ~ '^[a-z_]{2,30}$'", name="source_shape"),
+        CheckConstraint("(lifted_at IS NULL) = (lifted_by_user_id IS NULL)", name="lift_has_who"),
+        CheckConstraint(
+            "lift_note IS NULL OR (btrim(lift_note) <> '' AND char_length(lift_note) <= 200)",
+            name="lift_note_valid",
+        ),
+        # One ACTIVE entry per address; a lifted one stays as history.
+        Index(
+            "uq_email_suppressions_tenant_id_address_hash_active",
+            "tenant_id",
+            "address_hash",
+            unique=True,
+            postgresql_where=text("lifted_at IS NULL"),
+        ),
+    )
+
+    address_hash: Mapped[str] = mapped_column(String(64))
+    reason: Mapped[str] = mapped_column(String(20))
+    source: Mapped[str] = mapped_column(String(30))
+    created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, default=None)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    lifted_at: Mapped[datetime | None] = mapped_column(default=None)
+    lifted_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, default=None)
+    lift_note: Mapped[str | None] = mapped_column(String(200), default=None)

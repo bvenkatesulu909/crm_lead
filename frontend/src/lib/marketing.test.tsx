@@ -3,8 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  approveCampaign,
   campaignStep,
   createCampaign,
+  rejectCampaign,
   updateCampaign,
 } from "@/app/(app)/marketing/actions";
 import MarketingPage from "@/app/(app)/marketing/page";
@@ -13,6 +15,7 @@ import CampaignPage from "@/app/(app)/marketing/campaigns/[id]/page";
 import EditCampaignPage from "@/app/(app)/marketing/campaigns/[id]/edit/page";
 import NewCampaignPage from "@/app/(app)/marketing/campaigns/new/page";
 import { CampaignActions } from "@/components/campaign-actions";
+import { CampaignApproval } from "@/components/campaign-approval";
 import { CampaignForm } from "@/components/campaign-form";
 import { CampaignStatusBadge } from "@/components/campaign-view";
 import { ApiError } from "@/lib/api-error";
@@ -23,6 +26,7 @@ import {
   CAMPAIGN_STATUS_LABELS,
   campaignPeriod,
   campaignSteps,
+  canDecide,
   channelLabel,
   isEditable,
   type Campaign,
@@ -31,6 +35,7 @@ import {
 } from "@/lib/marketing";
 import {
   PERMISSION_LABELS,
+  canApproveMarketing,
   canArchiveMarketing,
   canReadMarketing,
   canWriteMarketing,
@@ -143,7 +148,8 @@ beforeEach(() => {
 // The moves the backend allows (backend/app/modules/marketing/rules.py). Only the targets the
 // screens offer must be a subset of these, and an administrator is offered every one of them.
 const BACKEND_MOVES: Record<CampaignStatus, CampaignStatus[]> = {
-  draft: ["scheduled", "active", "archived"],
+  draft: ["pending_approval", "archived"],
+  pending_approval: ["draft"],
   scheduled: ["active", "draft", "archived"],
   active: ["paused", "completed"],
   paused: ["active", "completed"],
@@ -155,6 +161,7 @@ describe("helpers", () => {
   it("every status has a label and the words are what people read", () => {
     expect(CAMPAIGN_STATUSES.map((s) => CAMPAIGN_STATUS_LABELS[s])).toEqual([
       "Draft",
+      "Waiting for approval",
       "Scheduled",
       "Active",
       "Paused",
@@ -436,6 +443,175 @@ describe("campaignStep", () => {
   });
 });
 
+describe("send for approval, approve and reject", () => {
+  it("sending for approval uses its own endpoint and sends only the version", async () => {
+    apiFetch.mockResolvedValue({});
+    await expect(
+      campaignStep(ID, 3, "pending_approval", initialDialogState),
+    ).rejects.toThrow(`REDIRECT:/marketing/campaigns/${ID}?done=submitted`);
+    const [path, init] = apiFetch.mock.calls[0];
+    expect(path).toBe(`/marketing/campaigns/${ID}/submit`);
+    expect(JSON.parse(init.body)).toEqual({ version: 3 });
+  });
+
+  it("approving sends only the version", async () => {
+    apiFetch.mockResolvedValue({});
+    await expect(approveCampaign(ID, 5, initialDialogState)).rejects.toThrow(
+      `REDIRECT:/marketing/campaigns/${ID}?done=approved`,
+    );
+    const [path, init] = apiFetch.mock.calls[0];
+    expect(path).toBe(`/marketing/campaigns/${ID}/approve`);
+    expect(JSON.parse(init.body)).toEqual({ version: 5 });
+  });
+
+  it("rejecting sends the version and the trimmed reason", async () => {
+    apiFetch.mockResolvedValue({});
+    await expect(
+      rejectCampaign(
+        ID,
+        5,
+        initialDialogState,
+        form({ note: "  Wrong list  " }),
+      ),
+    ).rejects.toThrow(`REDIRECT:/marketing/campaigns/${ID}?done=rejected`);
+    const [path, init] = apiFetch.mock.calls[0];
+    expect(path).toBe(`/marketing/campaigns/${ID}/reject`);
+    expect(JSON.parse(init.body)).toEqual({ version: 5, note: "Wrong list" });
+  });
+
+  it("rejecting without a reason asks for one and does not call the API", async () => {
+    for (const note of ["", "   "]) {
+      const state = await rejectCampaign(
+        ID,
+        5,
+        initialDialogState,
+        form({ note }),
+      );
+      expect(state.fieldErrors.note).toMatch(/reason/i);
+    }
+    expect(apiFetch).not.toHaveBeenCalled();
+  });
+
+  it("refuses a made-up id or version before calling the API", async () => {
+    await expect(approveCampaign("x", 1, initialDialogState)).rejects.toThrow(
+      "invalid campaign id",
+    );
+    await expect(approveCampaign(ID, 0, initialDialogState)).rejects.toThrow(
+      "invalid version",
+    );
+    await expect(
+      rejectCampaign("x", 1, initialDialogState, form({ note: "n" })),
+    ).rejects.toThrow("invalid campaign id");
+    expect(apiFetch).not.toHaveBeenCalled();
+  });
+
+  it("shows the API's refusal, for example approving what you sent yourself", async () => {
+    apiFetch.mockRejectedValue(apiError(403, "forbidden"));
+    const state = await approveCampaign(ID, 1, initialDialogState);
+    expect(state.error?.status).toBe(403);
+  });
+});
+
+describe("who may decide", () => {
+  it("only an approver who did not send it, while it waits", () => {
+    const waiting = { status: "pending_approval" as const, submitted_by: "u1" };
+    expect(canDecide(waiting, { user_id: "u2" }, true)).toBe(true);
+    expect(canDecide(waiting, { user_id: "u1" }, true)).toBe(false);
+    expect(canDecide(waiting, { user_id: "u2" }, false)).toBe(false);
+    expect(
+      canDecide({ ...waiting, status: "draft" }, { user_id: "u2" }, true),
+    ).toBe(false);
+    // An unknown user is never "someone else".
+    expect(
+      canDecide(
+        { status: "pending_approval", submitted_by: null },
+        { user_id: null },
+        true,
+      ),
+    ).toBe(false);
+  });
+
+  it("the permission has its own helper and label", () => {
+    expect(canApproveMarketing({ permissions: ["marketing:approve"] })).toBe(
+      true,
+    );
+    expect(canApproveMarketing({ permissions: ["marketing:write"] })).toBe(
+      false,
+    );
+    expect(PERMISSION_LABELS["marketing:approve"]).toMatch(/approve/i);
+  });
+});
+
+describe("CampaignApproval", () => {
+  it("offers Approve and Reject, and a rejection asks for a reason", async () => {
+    const approve = vi.fn(async () => initialDialogState);
+    const reject = vi.fn(async () => initialDialogState);
+    render(<CampaignApproval approve={approve} reject={reject} />);
+    expect(screen.getByRole("button", { name: "Approve" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reject" })).toBeInTheDocument();
+    expect(document.querySelector("textarea[name='note']")).not.toBeNull();
+  });
+});
+
+describe("the campaign page and approval", () => {
+  const APPROVER = {
+    user_id: "u2",
+    permissions: ["marketing:read", "marketing:write", "marketing:approve"],
+  };
+  const SENDER = { ...APPROVER, user_id: "u1" };
+  const waiting = () =>
+    campaign({
+      status: "pending_approval",
+      submitted_by: "u1",
+      submitted_at: "2026-11-03T09:00:00Z",
+    });
+  const buttons = () => screen.getAllByRole("button").map((b) => b.textContent);
+
+  it("shows the decision panel to a different approver", async () => {
+    getMe.mockResolvedValue(APPROVER);
+    serve({ "/marketing/campaigns/": waiting() });
+    render(await CampaignPage(withId(ID)));
+    expect(buttons()).toEqual(expect.arrayContaining(["Approve", "Reject"]));
+  });
+
+  it("offers the person who sent it no way to approve, only to withdraw", async () => {
+    getMe.mockResolvedValue(SENDER);
+    serve({ "/marketing/campaigns/": waiting() });
+    render(await CampaignPage(withId(ID)));
+    expect(buttons()).not.toContain("Approve");
+    expect(buttons()).not.toContain("Reject");
+    expect(buttons()).toContain("Withdraw");
+    expect(
+      screen.getByText(/different sales manager must decide/i),
+    ).toBeInTheDocument();
+  });
+
+  it("a manager without the approve right cannot decide", async () => {
+    getMe.mockResolvedValue({ user_id: "u3", ...MANAGER });
+    serve({ "/marketing/campaigns/": waiting() });
+    render(await CampaignPage(withId(ID)));
+    expect(buttons()).not.toContain("Approve");
+  });
+
+  it("shows the last rejection's reason on the draft as plain text", async () => {
+    getMe.mockResolvedValue(MANAGER);
+    serve({
+      "/marketing/campaigns/": campaign({
+        decision_note: "<b>Wrong</b> audience",
+      }),
+    });
+    render(await CampaignPage(withId(ID)));
+    expect(screen.getByText("<b>Wrong</b> audience")).toBeInTheDocument();
+  });
+
+  it("shows no rejection note to someone who cannot change campaigns", async () => {
+    getMe.mockResolvedValue(AGENT);
+    serve({ "/marketing/campaigns/": campaign({ decision_note: "Secret" }) });
+    render(await CampaignPage(withId(ID)));
+    expect(screen.queryByText("Secret")).toBeNull();
+  });
+});
+
 // --- components ------------------------------------------------------------------------------
 
 describe("CampaignStatusBadge", () => {
@@ -556,10 +732,9 @@ describe("CampaignActions", () => {
     can: { write: boolean; archive: boolean },
   ) => render(<CampaignActions id={ID} status={status} can={can} act={act} />);
 
-  it("a manager of a draft can edit, schedule and start - not archive", () => {
+  it("a manager of a draft can edit and send for approval - not schedule, start or archive", () => {
     show("draft", { write: true, archive: false });
-    expect(labels()).toEqual(expect.arrayContaining(["Schedule", "Start now"]));
-    expect(labels()).not.toContain("Archive");
+    expect(labels()).toEqual(["Send for approval"]);
     expect(screen.getByRole("link", { name: "Edit" })).toHaveAttribute(
       "href",
       `/marketing/campaigns/${ID}/edit`,
@@ -794,7 +969,7 @@ describe("the campaign page", () => {
     await expect(CampaignPage(withId(ID))).rejects.toThrow("NOT_FOUND");
   });
 
-  it("shows a draft to a manager with schedule and start, but no archive", async () => {
+  it("shows a draft to a manager with send for approval, but no archive", async () => {
     getMe.mockResolvedValue(MANAGER);
     serve({ "/marketing/campaigns/": campaign() });
     render(await CampaignPage(withId(ID)));
@@ -803,8 +978,7 @@ describe("the campaign page", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Draft")).toBeInTheDocument();
     const buttons = screen.getAllByRole("button").map((b) => b.textContent);
-    expect(buttons).toEqual(expect.arrayContaining(["Schedule", "Start now"]));
-    expect(buttons).not.toContain("Archive");
+    expect(buttons).toEqual(["Send for approval"]);
   });
 
   it("gives an administrator the archive step", async () => {

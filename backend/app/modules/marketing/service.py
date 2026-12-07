@@ -18,13 +18,14 @@ from app.core.audit import record_audit
 from app.core.auth.principal import Principal
 from app.core.auth.rbac import Permission
 from app.core.errors import ConflictError, DomainError, ForbiddenError, NotFoundError
+from app.modules.communications import api as communications_api
 from app.modules.marketing import repository, rules
 from app.modules.marketing.models import Campaign
 
 ENTITY = "campaign"
 EDITABLE_STATES = frozenset({"draft", "scheduled", "active", "paused"})
 CHANNEL_EDITABLE_STATES = frozenset({"draft", "scheduled"})
-CLEARABLE = frozenset({"description", "start_date", "end_date", "segment_id"})
+CLEARABLE = frozenset({"description", "start_date", "end_date", "segment_id", "template_id"})
 MAX_PAGE = 100
 
 
@@ -55,6 +56,15 @@ class NameTakenError(ConflictError):
 
 class InvalidStatusMoveError(ConflictError):
     code = "invalid_status_move"
+
+
+class TemplateNotAvailableError(DomainError):
+    status_code = 422
+    code = "template_not_available"
+
+    def __init__(self) -> None:
+        # The same words for a made-up id, another organisation's template and an inactive one.
+        super().__init__("Choose an e-mail template that exists and is active.")
 
 
 class SegmentNotAvailableError(DomainError):
@@ -166,6 +176,7 @@ def create_campaign(
     start_date: date | None,
     end_date: date | None,
     segment_id: uuid.UUID | None = None,
+    template_id: uuid.UUID | None = None,
 ) -> Campaign:
     tenant_id = _require(principal, Permission.MARKETING_WRITE, "You may not create campaigns.")
     created_by = principal.user_id
@@ -176,6 +187,7 @@ def create_campaign(
     if repository.name_taken(session, tenant_id, clean_name):
         raise NameTakenError
     _check_segment(session, tenant_id, segment_id)
+    _check_template(session, tenant_id, template_id)
     item = Campaign(
         tenant_id=tenant_id,
         created_by=created_by,
@@ -186,6 +198,7 @@ def create_campaign(
         start_date=start_date,
         end_date=end_date,
         segment_id=segment_id,
+        template_id=template_id,
     )
     session.add(item)
     session.flush()
@@ -200,6 +213,7 @@ def create_campaign(
             "channel": clean_channel,
             "status": "draft",
             **({"segment_id": segment_id} if segment_id is not None else {}),
+            **({"template_id": template_id} if template_id is not None else {}),
         },
     )
     return item
@@ -210,6 +224,23 @@ def _check_segment(session: Session, tenant_id: uuid.UUID, segment_id: uuid.UUID
         session, tenant_id, segment_id
     ):
         raise SegmentNotAvailableError
+
+
+def _check_template(session: Session, tenant_id: uuid.UUID, template_id: uuid.UUID | None) -> None:
+    if template_id is not None and not communications_api.active_template_exists(
+        session, tenant_id, template_id
+    ):
+        raise TemplateNotAvailableError
+
+
+def template_labels(
+    session: Session, principal: Principal, items: list[Campaign]
+) -> dict[uuid.UUID, tuple[str, bool]]:
+    """Names of the templates these campaigns use - only for people who may change campaigns."""
+    if _active_only(principal) or principal.tenant_id is None:
+        return {}
+    ids = {c.template_id for c in items if c.template_id is not None}
+    return communications_api.template_labels(session, principal.tenant_id, ids)
 
 
 def segment_labels(
@@ -247,7 +278,9 @@ def update_campaign(
     if item.version != version:
         raise VersionConflictError
     if set(clear) - CLEARABLE or any(fields.get(f) is not None for f in clear):
-        raise InvalidCampaignError("Only the description, dates and segment can be cleared.")
+        raise InvalidCampaignError(
+            "Only the description, dates, segment and template can be cleared."
+        )
 
     new_name, new_description, new_channel = _check_values(
         _next(item, "name", fields, clear),
@@ -257,6 +290,7 @@ def update_campaign(
     new_start = _next(item, "start_date", fields, clear)
     new_end = _next(item, "end_date", fields, clear)
     new_segment = _next(item, "segment_id", fields, clear)
+    new_template = _next(item, "template_id", fields, clear)
     _check_dates(new_start, new_end)
     if new_channel != item.channel and item.status not in CHANNEL_EDITABLE_STATES:
         raise NotEditableError(
@@ -269,8 +303,13 @@ def update_campaign(
             )
         # A segment archived after it was attached may stay; a newly chosen one must be live.
         _check_segment(session, tenant_id, new_segment)
-    if item.status == "scheduled" and new_start is None:
-        raise InvalidCampaignError("A scheduled campaign needs a start date.")
+    if new_template != item.template_id:
+        if item.status not in CHANNEL_EDITABLE_STATES:
+            raise NotEditableError(
+                "The template can only change while a campaign is draft or scheduled."
+            )
+        # A template deactivated after it was attached may stay; a newly chosen one must be active.
+        _check_template(session, tenant_id, new_template)
     if new_name.lower() != item.name.lower() and repository.name_taken(
         session, tenant_id, new_name, except_id=item.id
     ):
@@ -283,6 +322,7 @@ def update_campaign(
         "start_date": (item.start_date, new_start),
         "end_date": (item.end_date, new_end),
         "segment_id": (item.segment_id, new_segment),
+        "template_id": (item.template_id, new_template),
     }
     changed = [field for field, (before, after) in pairs.items() if before != after]
     if not changed:
@@ -290,6 +330,11 @@ def update_campaign(
     item.name, item.description, item.channel = new_name, new_description, new_channel
     item.start_date, item.end_date = new_start, new_end
     item.segment_id = new_segment
+    item.template_id = new_template
+    was_scheduled = item.status == "scheduled"
+    if was_scheduled:
+        # The approval covered what was approved: any change sends the campaign back to draft.
+        _back_to_draft(item)
     item.version += 1
     session.flush()
     # The description's text is not copied into the audit trail: only which fields changed.
@@ -301,6 +346,7 @@ def update_campaign(
         entity_id=item.id,
         changes={
             "fields": changed,
+            **({"status": {"old": "scheduled", "new": "draft"}} if was_scheduled else {}),
             **{f: {"old": pairs[f][0], "new": pairs[f][1]} for f in changed if f != "description"},
         },
     )
@@ -326,8 +372,8 @@ def change_status(
         raise ForbiddenError("Only administrators can archive or restore campaigns.")
     if item.version != version:
         raise VersionConflictError
-    if target == "scheduled" and item.start_date is None:
-        raise InvalidCampaignError("Set a start date before scheduling the campaign.")
+    if target == "pending_approval":
+        raise InvalidStatusMoveError("Use 'send for approval' to ask for approval.")
     if current == "archived" and repository.name_taken(
         session, tenant_id, item.name, except_id=item.id
     ):
@@ -335,6 +381,8 @@ def change_status(
 
     item.status = target
     item.archived_at = datetime.now(UTC) if target == "archived" else None
+    if target == "draft":
+        _back_to_draft(item)
     item.version += 1
     session.flush()
     if target == "archived":
@@ -350,5 +398,124 @@ def change_status(
         entity_type=ENTITY,
         entity_id=item.id,
         changes={"status": {"old": current, "new": target}},
+    )
+    return item
+
+
+def _back_to_draft(item: Campaign) -> None:
+    """Forget the submission and the approval; the note of the last rejection stays visible."""
+    item.status = "draft"
+    item.submitted_by = item.submitted_at = None
+    item.approved_by = item.approved_at = None
+
+
+def _locked(
+    session: Session, principal: Principal, campaign_id: uuid.UUID, permission: Permission, msg: str
+) -> tuple[uuid.UUID, Campaign]:
+    tenant_id = _require(principal, permission, msg)
+    item = repository.get(session, tenant_id, campaign_id, active_only=False, lock=True)
+    if item is None:
+        raise CampaignNotFoundError
+    return tenant_id, item
+
+
+def submit_campaign(
+    session: Session, principal: Principal, campaign_id: uuid.UUID, *, version: int
+) -> Campaign:
+    """Ask a different manager to approve the campaign. Only a draft can be sent for approval."""
+    tenant_id, item = _locked(
+        session, principal, campaign_id, Permission.MARKETING_WRITE, "You may not change campaigns."
+    )
+    if item.status != "draft":
+        raise InvalidStatusMoveError(f"A {item.status} campaign cannot be sent for approval.")
+    if item.version != version:
+        raise VersionConflictError
+    if item.start_date is None:
+        raise InvalidCampaignError("Set a start date before sending the campaign for approval.")
+    if item.segment_id is None:
+        raise InvalidCampaignError("Choose an audience before sending the campaign for approval.")
+    _check_segment(session, tenant_id, item.segment_id)
+    item.status = "pending_approval"
+    item.submitted_by, item.submitted_at = principal.user_id, datetime.now(UTC)
+    item.approved_by = item.approved_at = None
+    item.decision_note = None
+    item.version += 1
+    session.flush()
+    record_audit(
+        session,
+        principal,
+        action="campaign.submitted",
+        entity_type=ENTITY,
+        entity_id=item.id,
+        changes={"status": {"old": "draft", "new": "pending_approval"}},
+    )
+    return item
+
+
+def _check_can_decide(item: Campaign, version: int) -> None:
+    if item.status != "pending_approval":
+        raise InvalidStatusMoveError(f"A {item.status} campaign is not waiting for approval.")
+    if item.version != version:
+        raise VersionConflictError
+
+
+def approve_campaign(
+    session: Session, principal: Principal, campaign_id: uuid.UUID, *, version: int
+) -> Campaign:
+    """A different manager approves: the campaign becomes scheduled. Nobody approves their own."""
+    _, item = _locked(
+        session,
+        principal,
+        campaign_id,
+        Permission.MARKETING_APPROVE,
+        "Only sales managers can approve campaigns.",
+    )
+    _check_can_decide(item, version)
+    if item.submitted_by == principal.user_id:
+        raise ForbiddenError("You cannot approve a campaign you sent for approval yourself.")
+    item.status = "scheduled"
+    item.approved_by, item.approved_at = principal.user_id, datetime.now(UTC)
+    item.decision_note = None
+    item.version += 1
+    session.flush()
+    record_audit(
+        session,
+        principal,
+        action="campaign.approved",
+        entity_type=ENTITY,
+        entity_id=item.id,
+        changes={"status": {"old": "pending_approval", "new": "scheduled"}},
+    )
+    return item
+
+
+def reject_campaign(
+    session: Session, principal: Principal, campaign_id: uuid.UUID, *, version: int, note: str
+) -> Campaign:
+    """Send the campaign back to draft with a reason the author can read."""
+    _, item = _locked(
+        session,
+        principal,
+        campaign_id,
+        Permission.MARKETING_APPROVE,
+        "Only sales managers can reject campaigns.",
+    )
+    _check_can_decide(item, version)
+    try:
+        reason = rules.clean_decision_note(note)
+    except rules.InvalidCampaignError as exc:
+        raise InvalidCampaignError(str(exc)) from None
+    _back_to_draft(item)
+    item.decision_note = reason
+    item.version += 1
+    session.flush()
+    # The reason's text stays out of the audit trail, as the description's does.
+    record_audit(
+        session,
+        principal,
+        action="campaign.rejected",
+        entity_type=ENTITY,
+        entity_id=item.id,
+        changes={"status": {"old": "pending_approval", "new": "draft"}},
     )
     return item

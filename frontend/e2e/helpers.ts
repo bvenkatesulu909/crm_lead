@@ -6,6 +6,7 @@ export const USERS = {
   agent1: "alpha.agent1",
   agent2: "alpha.agent2",
   manager: "alpha.manager",
+  manager2: "alpha.manager2",
   support: "alpha.support",
   customer: "alpha.customer1",
   customer2: "alpha.customer2",

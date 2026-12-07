@@ -44,6 +44,12 @@ class Mail:
     text: str
     attachments: tuple[Attachment, ...] = field(default_factory=tuple)
     reply_to: str | None = None
+    # Extra headers, only the names in ``ALLOWED_EXTRA_HEADERS`` (marketing's unsubscribe headers).
+    headers: tuple[tuple[str, str], ...] = field(default_factory=tuple)
+
+
+# Nothing else may be set by a caller: no Bcc, no From, no free choice of header names.
+ALLOWED_EXTRA_HEADERS = frozenset({"List-Unsubscribe", "List-Unsubscribe-Post"})
 
 
 def build_message(mail: Mail, sender: str) -> EmailMessage:
@@ -58,6 +64,10 @@ def build_message(mail: Mail, sender: str) -> EmailMessage:
     message["Message-ID"] = make_msgid(domain="crm.localhost")
     if mail.reply_to:
         message["Reply-To"] = mail.reply_to
+    for name, value in mail.headers:
+        if name not in ALLOWED_EXTRA_HEADERS:
+            raise MailRejectedError(f"header {name!r} is not allowed")
+        message[name] = value
     message.set_content(mail.text)
     for item in mail.attachments:
         maintype, _, subtype = item.content_type.partition("/")

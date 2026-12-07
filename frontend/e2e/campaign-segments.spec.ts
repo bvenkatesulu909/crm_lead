@@ -54,6 +54,10 @@ async function newSegment(page: Page, name: string) {
 async function newCampaign(page: Page, name: string, audience: string | null) {
   await page.goto("/marketing/campaigns/new");
   await page.getByLabel("Name").fill(name);
+  // A start date is needed before a campaign can be sent for approval.
+  await page
+    .getByLabel("Start date")
+    .fill(new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10));
   if (audience)
     await page.getByLabel(/Audience/).selectOption({ label: audience });
   await page.getByRole("button", { name: "Create draft" }).click();
@@ -108,6 +112,19 @@ test("a manager gives a campaign an audience, and it stays through the campaign'
   ).toBeVisible();
 
   // 4. Once the campaign runs the audience is locked; other details can still change.
+  // It must be approved first: a different sales manager decides.
+  await manager.goto(runningAddress);
+  await confirmStep(manager, actions(manager), "Send for approval");
+  await expect(manager.getByRole("status")).toContainText("Sent for approval");
+  const second = await signedIn(browser, USERS.manager2, runningAddress);
+  await confirmStep(
+    second,
+    second.getByRole("region", { name: "Approval decision" }),
+    "Approve",
+  );
+  await expect(second.getByRole("status")).toContainText(
+    "The campaign is scheduled.",
+  );
   await manager.goto(runningAddress);
   await confirmStep(manager, actions(manager), "Start now");
   await expect(manager.getByRole("status")).toContainText(

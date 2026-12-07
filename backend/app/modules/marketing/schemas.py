@@ -18,6 +18,7 @@ class CampaignCreate(BaseModel):
     start_date: date | None = None
     end_date: date | None = None
     segment_id: uuid.UUID | None = None
+    template_id: uuid.UUID | None = None
 
 
 class CampaignUpdate(BaseModel):
@@ -30,8 +31,9 @@ class CampaignUpdate(BaseModel):
     start_date: date | None = None
     end_date: date | None = None
     segment_id: uuid.UUID | None = None
-    # The description, the dates and the segment may be emptied on purpose: name the fields here.
-    clear: list[str] = Field(default_factory=list, max_length=4)
+    template_id: uuid.UUID | None = None
+    # The description, the dates, the segment and the template may be emptied on purpose.
+    clear: list[str] = Field(default_factory=list, max_length=5)
 
 
 class CampaignStatusChange(BaseModel):
@@ -39,6 +41,15 @@ class CampaignStatusChange(BaseModel):
 
     version: int = Field(ge=1)
     status: str = Field(min_length=1, max_length=20)
+
+
+class CampaignDecision(BaseModel):
+    """Approve or reject: only the version the screen saw; a rejection also needs its reason."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    version: int = Field(ge=1)
+    note: str | None = Field(default=None, max_length=1000)
 
 
 class CampaignRead(BaseModel):
@@ -56,11 +67,21 @@ class CampaignRead(BaseModel):
     version: int
     created_at: datetime
     updated_at: datetime
+    # Approval: who asked, who approved and the last rejection's reason.
+    submitted_by: uuid.UUID | None = None
+    submitted_at: datetime | None = None
+    approved_by: uuid.UUID | None = None
+    approved_at: datetime | None = None
+    decision_note: str | None = None
     # The audience. Only people who may change campaigns get these three; for everyone else
     # (sales agents) they are always empty, so an agent never learns a segment's name.
     segment_id: uuid.UUID | None = None
     segment_name: str | None = None
     segment_archived: bool = False
+    # The message text, shown to the same people and hidden from sales agents in the same way.
+    template_id: uuid.UUID | None = None
+    template_name: str | None = None
+    template_inactive: bool = False
 
 
 class CampaignPage(BaseModel):

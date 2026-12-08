@@ -322,6 +322,18 @@ need was refused on this PC, HTTP 400); it must have the same password as the ot
 Both specs use a retrying click for dialog buttons, because a click that lands before the page is interactive is lost.
 Not done: a check that the journeys fail when the approval code is broken, and a look at the styled page.
 
+## MKT-307: campaign figures (2026-12-08)
+
+`GET /api/v1/marketing/campaigns/{id}/report`: status and dates, who sent it for approval and who approved,
+members (by status, by how they were added, by skip reason), messages by status, how many were sent,
+delivered, bounced, unsubscribed and complained (each person once, however often a provider repeats an
+event), and delivery / bounce / unsubscribe percentages. `GET /api/v1/marketing/report` lists the main
+figures per campaign, archived ones left out. Numbers only; managers and administrators.
+
+**Today these are mostly zero:** nothing sends e-mail yet. A percentage is `null`, not 0, until something
+was sent. Opens and clicks are not tracked (ADR 0043). Lead results are not reported because nothing yet
+records which campaign brought a lead in. No CSV, charts or screens.
+
 ## Not in Sprint 1
 
 Sending anything, templates (they will come from the Communication Center, ADR 0012),

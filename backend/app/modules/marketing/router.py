@@ -15,13 +15,17 @@ from app.core.auth.rbac import Permission
 from app.core.db import get_db_session
 from app.core.errors import problem_responses
 from app.modules.identity.api import require_any_permission
-from app.modules.marketing import rules, service
+from app.modules.marketing import report_service, rules, service
 from app.modules.marketing.models import Campaign
 from app.modules.marketing.schemas import (
     CampaignCreate,
     CampaignDecision,
     CampaignPage,
     CampaignRead,
+    CampaignReport,
+    CampaignReportMembers,
+    CampaignReportPage,
+    CampaignReportRow,
     CampaignStatusChange,
     CampaignSummary,
     CampaignUpdate,
@@ -239,3 +243,60 @@ def reject_campaign(
     )
     session.commit()
     return _one(session, principal, item)
+
+
+@router.get(
+    "/campaigns/{campaign_id}/report",
+    summary="One campaign's figures (numbers only)",
+    responses=problem_responses(403, 404),
+)
+def campaign_report(campaign_id: uuid.UUID, principal: Writer, session: Db) -> CampaignReport:
+    item, figures = report_service.campaign_report(session, principal, campaign_id)
+    return CampaignReport(
+        campaign_id=item.id,
+        name=item.name,
+        status=item.status,
+        start_date=item.start_date,
+        end_date=item.end_date,
+        submitted_by=item.submitted_by,
+        submitted_at=item.submitted_at,
+        approved_by=item.approved_by,
+        approved_at=item.approved_at,
+        members=CampaignReportMembers(
+            total=figures.members,
+            by_status=figures.member_status,
+            added_via=figures.member_added_via,
+            skip_reasons=figures.skip_reasons,
+        ),
+        messages=figures.message_status,
+        outcomes=figures.outcomes,
+        rates=figures.rates,
+    )
+
+
+@router.get("/report", summary="Figures per campaign, newest first (archived ones left out)")
+def report_overview(
+    principal: Writer,
+    session: Db,
+    limit: Annotated[int, Query(ge=1, le=100)] = 25,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> CampaignReportPage:
+    rows, total = report_service.overview(session, principal, limit=limit, offset=offset)
+    return CampaignReportPage(
+        items=[
+            CampaignReportRow(
+                campaign_id=item.id,
+                name=item.name,
+                status=item.status,
+                members=figures.members,
+                sent=figures.outcomes["sent"],
+                delivered=figures.outcomes["delivered"],
+                bounced=figures.outcomes["bounced"],
+                unsubscribed=figures.outcomes["unsubscribed"],
+            )
+            for item, figures in rows
+        ],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )

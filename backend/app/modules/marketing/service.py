@@ -334,7 +334,7 @@ def update_campaign(
     was_scheduled = item.status == "scheduled"
     if was_scheduled:
         # The approval covered what was approved: any change sends the campaign back to draft.
-        _back_to_draft(item)
+        back_to_draft(item)
     item.version += 1
     session.flush()
     # The description's text is not copied into the audit trail: only which fields changed.
@@ -382,7 +382,7 @@ def change_status(
     item.status = target
     item.archived_at = datetime.now(UTC) if target == "archived" else None
     if target == "draft":
-        _back_to_draft(item)
+        back_to_draft(item)
     item.version += 1
     session.flush()
     if target == "archived":
@@ -402,7 +402,7 @@ def change_status(
     return item
 
 
-def _back_to_draft(item: Campaign) -> None:
+def back_to_draft(item: Campaign) -> None:
     """Forget the submission and the approval; the note of the last rejection stays visible."""
     item.status = "draft"
     item.submitted_by = item.submitted_at = None
@@ -505,7 +505,7 @@ def reject_campaign(
         reason = rules.clean_decision_note(note)
     except rules.InvalidCampaignError as exc:
         raise InvalidCampaignError(str(exc)) from None
-    _back_to_draft(item)
+    back_to_draft(item)
     item.decision_note = reason
     item.version += 1
     session.flush()

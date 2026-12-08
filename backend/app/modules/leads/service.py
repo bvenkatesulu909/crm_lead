@@ -189,6 +189,32 @@ def _ledger(session: Session, principal: Principal, lead: Lead, status: str) -> 
     )
 
 
+def _copy_consent_history(
+    session: Session, principal: Principal, lead: Lead, contact_id: uuid.UUID
+) -> None:
+    """Gives the new contact the lead's current answer in the consent ledger. A "no" from either
+    the record or the history is written; a "yes" only when both say so - never invented."""
+    from app.modules.communications import api as communications_api
+
+    consent = communications_api.consent_service
+    history = consent.current_status(session, lead.tenant_id, lead_id=lead.id)
+    if "withdrawn" in (lead.email_consent, history):
+        status = "withdrawn"
+    elif lead.email_consent == history == "granted":
+        status = "granted"
+    else:
+        return
+    consent.record_consent(
+        session,
+        tenant_id=lead.tenant_id,
+        contact_id=contact_id,
+        status=status,
+        source="staff",
+        user_id=principal.user_id,
+        evidence="copied from the lead on conversion",
+    )
+
+
 def create_lead(session: Session, principal: Principal, data: LeadCreate) -> Lead:
     tenant_id = _tenant(principal)
     if data.owner_id is not None:
@@ -408,6 +434,7 @@ def convert_lead(
         email_consent=lead.email_consent,
         email_consent_at=lead.email_consent_at,
     )
+    _copy_consent_history(session, principal, lead, contact_id)
 
     opportunity_id = None
     if data.opportunity is not None:

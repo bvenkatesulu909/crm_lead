@@ -243,6 +243,7 @@ def test_a_colleague_whose_id_the_guardrail_refuses_gets_a_stand_in(
     assert chosen != colleague.id
     stand_in = env._person(env.tenant_id, "staff", Role.SALES_AGENT.value, 2)
     assert stand_in.id == chosen and stand_in.roles == ["sales_agent"]
-    # An id the guardrail accepts is simply used.
-    monkeypatch.undo()
+    # An id the guardrail accepts is simply used. The real rule cannot be used here: it refuses
+    # about 1 in 600 random ids, so this line failed now and then.
+    monkeypatch.setattr(guardrails, "inspect_input", lambda text: InputDecision(True, ""))
     assert env._mentionable(colleague, Role.SALES_AGENT) == colleague.id

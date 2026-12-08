@@ -172,3 +172,41 @@ class CampaignMessagePreview(BaseModel):
     missing: list[str]
     # True: these are the words sent for approval. False: the template as it is now.
     frozen: bool
+
+
+class MemberAdd(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    contact_ids: list[uuid.UUID] = Field(default_factory=list, max_length=500)
+    lead_ids: list[uuid.UUID] = Field(default_factory=list, max_length=500)
+
+
+class MemberAddResult(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    added: int
+    restored: int
+    already_members: int
+
+
+class MemberRead(BaseModel):
+    """No e-mail address on purpose: the contact or lead record holds it."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    campaign_id: uuid.UUID
+    contact_id: uuid.UUID | None
+    lead_id: uuid.UUID | None
+    name: str | None = None
+    status: str
+    added_via: str
+    skip_reason: str | None
+    created_at: datetime
+
+
+class MemberPage(BaseModel):
+    items: list[MemberRead]
+    total: int
+    limit: int
+    offset: int

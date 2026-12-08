@@ -17,6 +17,7 @@ from app.modules.contacts.models import Contact
 from app.modules.contacts.policies import mine, readable_contacts
 
 __all__ = [
+    "readable_names",
     "EXPORT",
     "audience_counts",
     "export_table",
@@ -392,3 +393,17 @@ def set_email_consent(
         return
     contact.email_consent = status
     contact.email_consent_at = None if status == "unknown" else datetime.now(UTC)
+
+
+def readable_names(
+    session: Session, principal: Principal, ids: list[uuid.UUID]
+) -> dict[uuid.UUID, str]:
+    """{id: full name} of those among ``ids`` this principal may read, in one query."""
+    if not ids:
+        return {}
+    rows = session.execute(
+        select(Contact.id, Contact.first_name, Contact.last_name).where(
+            Contact.id.in_(ids), readable_contacts(principal)
+        )
+    )
+    return {r.id: " ".join(p for p in (r.first_name, r.last_name) if p) for r in rows}

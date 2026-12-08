@@ -48,6 +48,7 @@ from app.modules.leads.repository import LeadFilters
 from app.modules.leads.schemas import ActivityCreate, LeadCreate, LeadUpdate
 
 __all__ = [
+    "readable_names",
     "COMPANY_FIELDS",
     "InvalidCompanySuggestionError",
     "LeadCompany",
@@ -629,3 +630,17 @@ def set_email_consent(
         return
     lead.email_consent = status
     lead.email_consent_at = None if status == "unknown" else datetime.now(UTC)
+
+
+def readable_names(
+    session: Session, principal: Principal, ids: list[uuid.UUID]
+) -> dict[uuid.UUID, str]:
+    """{id: full name} of those among ``ids`` this principal may read, in one query."""
+    if not ids:
+        return {}
+    rows = session.execute(
+        select(Lead.id, Lead.first_name, Lead.last_name).where(
+            Lead.id.in_(ids), readable_leads(principal)
+        )
+    )
+    return {r.id: " ".join(p for p in (r.first_name, r.last_name) if p) for r in rows}

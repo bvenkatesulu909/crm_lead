@@ -195,7 +195,6 @@ def create_contact(session: Session, principal: Principal, data: ContactCreate) 
     contact = Contact(id=uuid.uuid4(), tenant_id=tenant_id, owner_id=owner_id, **values)
     if contact.email_consent not in (None, "unknown"):
         contact.email_consent_at = datetime.now(UTC)
-        _ledger(session, principal, contact, contact.email_consent, "staff")
     # Timeline order: first "contact added", then (if so) "primary contact changed".
     if contact.account_id is not None:
         _account_event(session, principal, contact.account_id, "account.contact_added", contact)
@@ -210,6 +209,9 @@ def create_contact(session: Session, principal: Principal, data: ContactCreate) 
         )
     session.add(contact)
     session.flush()
+    # Only now: the consent record points at the contact, so the contact must be stored first.
+    if contact.email_consent not in (None, "unknown"):
+        _ledger(session, principal, contact, contact.email_consent, "staff")
     session.refresh(contact)  # server defaults (consent "unknown", flags) for the snapshot
     record_audit(
         session,

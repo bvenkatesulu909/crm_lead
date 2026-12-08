@@ -322,6 +322,20 @@ need was refused on this PC, HTTP 400); it must have the same password as the ot
 Both specs use a retrying click for dialog buttons, because a click that lands before the page is interactive is lost.
 Not done: a check that the journeys fail when the approval code is broken, and a look at the styled page.
 
+## MKT-303: campaign members (2026-12-08)
+
+Who is in a campaign, under `/api/v1/marketing/campaigns/{id}/members`. **Adding someone sends nothing.**
+
+- `POST` adds 1 to 500 contacts and/or leads (`contact_ids`, `lead_ids`). The answer counts `added`, `restored`
+  (a removed person added again) and `already_members`. One unknown or unreadable id gives 404
+  `recipient_not_found` and nobody is added.
+- `GET` lists (filter `status`, pages of at most 100), `GET /{member_id}` reads one,
+  `POST /{member_id}/remove` marks it `removed` (rows are never deleted; a sent member cannot be removed).
+- Only `marketing:write` (managers, administrators). Members change only while the campaign is a draft or
+  scheduled; a change sends a scheduled campaign back to draft, so it is approved again.
+- Answers hold a name but no e-mail address. Audit: `campaign.members_added`, `campaign.member_removed` (ids only).
+- Not here: adding a whole segment, consent eligibility (MKT-306), screens.
+
 ## MKT-307: campaign figures (2026-12-08)
 
 `GET /api/v1/marketing/campaigns/{id}/report`: status and dates, who sent it for approval and who approved,

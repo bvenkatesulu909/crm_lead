@@ -4,7 +4,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import Select, and_, case, func, select
+from sqlalchemy import ColumnElement, Select, and_, case, func, select
 from sqlalchemy.orm import Session
 
 from app.core.audit import record_audit
@@ -19,6 +19,7 @@ from app.modules.contacts.policies import mine, readable_contacts
 __all__ = [
     "EXPORT",
     "audience_counts",
+    "audience_page",
     "export_table",
     "contact_account_id",
     "contact_ids_by_account",
@@ -334,19 +335,15 @@ def list_account_contacts(
 # --- marketing audiences (Marketing Sprint 2) -------------------------------------------------
 
 
-def audience_counts(
-    session: Session,
+def _audience(
     principal: Principal,
-    *,
-    preferred_languages: tuple[str, ...] = (),
-    owner_id: uuid.UUID | None = None,
-    primary_only: bool = False,
-    has_account: bool | None = None,
-) -> dict[str, int]:
-    """How many contacts match, and how many of them can be written to. Only contacts the person
-    may read are counted (the same rule as the contact list). Reachable = an e-mail address and a
-    granted consent; the rest are counted by the first reason that applies (address, then consent).
-    One query, numbers only: no names or addresses leave this function."""
+    preferred_languages: tuple[str, ...],
+    owner_id: uuid.UUID | None,
+    primary_only: bool,
+    has_account: bool | None,
+    account_ids: Select[uuid.UUID] | None,
+) -> list[ColumnElement[bool]]:
+    """Who is in an audience. One place, so the numbers and the list can never disagree."""
     conditions = [readable_contacts(principal)]
     if preferred_languages:
         conditions.append(Contact.preferred_language.in_(preferred_languages))
@@ -358,7 +355,28 @@ def audience_counts(
         conditions.append(Contact.account_id.is_not(None))
     elif has_account is False:
         conditions.append(Contact.account_id.is_(None))
+    if account_ids is not None:
+        conditions.append(Contact.account_id.in_(account_ids))
+    return conditions
 
+
+def audience_counts(
+    session: Session,
+    principal: Principal,
+    *,
+    preferred_languages: tuple[str, ...] = (),
+    owner_id: uuid.UUID | None = None,
+    primary_only: bool = False,
+    has_account: bool | None = None,
+    account_ids: Select[uuid.UUID] | None = None,
+) -> dict[str, int]:
+    """How many contacts match, and how many of them can be written to. Only contacts the person
+    may read are counted (the same rule as the contact list). Reachable = an e-mail address and a
+    granted consent; the rest are counted by the first reason that applies (address, then consent).
+    One query, numbers only: no names or addresses leave this function."""
+    conditions = _audience(
+        principal, preferred_languages, owner_id, primary_only, has_account, account_ids
+    )
     no_email = func.coalesce(func.btrim(Contact.email), "") == ""
     row = session.execute(
         select(
@@ -376,6 +394,48 @@ def audience_counts(
         "consent_withdrawn": int(row[3]),
         "reachable": int(row[4]),
     }
+
+
+def audience_page(
+    session: Session,
+    principal: Principal,
+    *,
+    preferred_languages: tuple[str, ...] = (),
+    owner_id: uuid.UUID | None = None,
+    primary_only: bool = False,
+    has_account: bool | None = None,
+    account_ids: Select[uuid.UUID] | None = None,
+    limit: int,
+    offset: int,
+) -> tuple[list[tuple[uuid.UUID, str, str | None]], int]:
+    """One page of the matching contacts as (id, full name, why they cannot be written to or
+    None), and the total. No addresses."""
+    conditions = _audience(
+        principal, preferred_languages, owner_id, primary_only, has_account, account_ids
+    )
+    total = session.scalar(select(func.count()).select_from(Contact).where(*conditions)) or 0
+    rows = session.execute(
+        select(
+            Contact.id,
+            Contact.first_name,
+            Contact.last_name,
+            Contact.email,
+            Contact.email_consent,
+        )
+        .where(*conditions)
+        .order_by(func.lower(Contact.last_name), Contact.id)
+        .limit(limit)
+        .offset(offset)
+    )
+    page = []
+    for row in rows:
+        if not (row.email or "").strip():
+            reason: str | None = "no_email"
+        else:
+            reason = None if row.email_consent == "granted" else f"consent_{row.email_consent}"
+        name = " ".join(p for p in (row.first_name, row.last_name) if p)
+        page.append((row.id, name, reason))
+    return page, total
 
 
 def set_email_consent(

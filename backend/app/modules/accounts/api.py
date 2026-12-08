@@ -4,7 +4,7 @@ import uuid
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import Select, or_, select
+from sqlalchemy import Select, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.auth.principal import Principal
@@ -298,3 +298,29 @@ def find_for_batch(
     )
     items, total = service.list_accounts(session, principal, filters)
     return [account.id for account in items], int(total)
+
+
+def account_ids_matching(
+    principal: Principal,
+    *,
+    countries: tuple[str, ...] = (),
+    regions: tuple[str, ...] = (),
+    cities: tuple[str, ...] = (),
+    industries: tuple[str, ...] = (),
+    account_segments: tuple[str, ...] = (),
+) -> Select[uuid.UUID]:
+    """Subquery: accounts this principal may read that match. Free text ignores capitals (the
+    wanted values arrive lower-cased)."""
+    conditions = [readable_accounts(principal)]
+    if countries:
+        conditions.append(Account.country.in_(countries))
+    for column, wanted in (
+        (Account.region, regions),
+        (Account.city, cities),
+        (Account.industry, industries),
+    ):
+        if wanted:
+            conditions.append(func.lower(func.btrim(column)).in_(wanted))
+    if account_segments:
+        conditions.append(Account.segment.in_(account_segments))
+    return select(Account.id).where(*conditions)

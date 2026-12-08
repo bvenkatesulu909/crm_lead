@@ -322,6 +322,23 @@ need was refused on this PC, HTTP 400); it must have the same password as the ot
 Both specs use a retrying click for dialog buttons, because a click that lands before the page is interactive is lost.
 Not done: a check that the journeys fail when the approval code is broken, and a look at the styled page.
 
+## MKT-305: the approved words stay the approved words (2026-12-08)
+
+Templates are written in the Communication Center; a campaign only points at one. Sending a campaign for
+approval now **copies the template's subject and body onto the campaign** (migration 0095). Editing or
+deactivating the template later does not change that copy. Rejecting the campaign, or editing a scheduled
+one back to draft, throws the copy away. A deactivated template cannot be submitted. The audit entry says
+`message_frozen`, never the words.
+
+`GET /api/v1/marketing/campaigns/{id}/message-preview[?contact_id=]` shows the e-mail with the footer:
+the copy if there is one (`frozen: true`), otherwise the template as it is now. Sample values, or a contact
+you may read. "Sender" means the person who sent the campaign for approval. Managers and administrators
+only. Nothing is sent, and the unsubscribe link in a preview is a dummy.
+
+**Not done:** a template is still optional at submission (the screens cannot choose one yet), so the sending
+step must refuse a campaign without a copy. No postal address is stored anywhere yet; the preview shows a
+placeholder and sending needs a real one. Campaigns approved before 0095 have no copy.
+
 ## Not in Sprint 1
 
 Sending anything, templates (they will come from the Communication Center, ADR 0012),

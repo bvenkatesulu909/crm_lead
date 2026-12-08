@@ -82,6 +82,7 @@ __all__ = [
     "OwnerLeadFigures",
     "follow_ups",
     "is_readable_lead",
+    "mail_states",
     "lead_activity_belongs",
     "BuyerFields",
     "LeadBriefFacts",
@@ -94,6 +95,27 @@ __all__ = [
     "lead_metrics",
     "recent_lead_activities",
 ]
+
+
+def mail_states(
+    session: Session, principal: Principal, lead_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, tuple[str, str | None, str]]:
+    """{lead id: (name, address, consent answer)} for those the person may read."""
+    if not lead_ids:
+        return {}
+    rows = session.execute(
+        select(Lead.id, Lead.first_name, Lead.last_name, Lead.email, Lead.email_consent).where(
+            readable_leads(principal), Lead.id.in_(lead_ids)
+        )
+    )
+    return {
+        row.id: (
+            " ".join(p for p in (row.first_name, row.last_name) if p),
+            row.email,
+            row.email_consent,
+        )
+        for row in rows
+    }
 
 
 def is_readable_lead(session: Session, principal: Principal, lead_id: uuid.UUID) -> bool:

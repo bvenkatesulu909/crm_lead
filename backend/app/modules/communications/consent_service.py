@@ -13,6 +13,7 @@ import uuid
 from datetime import UTC, datetime
 
 from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
@@ -112,6 +113,54 @@ def current_status(
         .limit(1)
     )
     return consent_rules.current_status([newest] if newest else [])
+
+
+def current_statuses(
+    session: Session,
+    tenant_id: uuid.UUID,
+    *,
+    contact_ids: list[uuid.UUID],
+    lead_ids: list[uuid.UUID],
+    channel: str = EMAIL,
+) -> dict[uuid.UUID, str]:
+    """``current_status`` for many people: {contact or lead id: newest answer}. A person without
+    any answer is not in the result (that is "unknown")."""
+    found: dict[uuid.UUID, str] = {}
+    for column, ids in (
+        (CommunicationConsent.contact_id, contact_ids),
+        (CommunicationConsent.lead_id, lead_ids),
+    ):
+        if not ids:
+            continue
+        rows = session.execute(
+            select(column, CommunicationConsent.status)
+            .where(
+                CommunicationConsent.tenant_id == tenant_id,
+                CommunicationConsent.channel == channel,
+                column.in_(ids),
+            )
+            .ext(distinct_on(column))
+            .order_by(column, CommunicationConsent.seq.desc())
+        )
+        found.update({row[0]: row[1] for row in rows if row[0] is not None})
+    return found
+
+
+def blocked_among(session: Session, tenant_id: uuid.UUID, addresses: list[str]) -> set[str]:
+    """Those of these (valid) addresses that have an active suppression."""
+    digests: dict[str, list[str]] = {}
+    for address in addresses:
+        digests.setdefault(unsubscribe_rules.address_hash(address), []).append(address)
+    if not digests:
+        return set()
+    blocked = session.scalars(
+        select(EmailSuppression.address_hash).where(
+            EmailSuppression.tenant_id == tenant_id,
+            EmailSuppression.address_hash.in_(list(digests)),
+            EmailSuppression.lifted_at.is_(None),
+        )
+    )
+    return {address for digest in blocked for address in digests[digest]}
 
 
 # --- the suppression list ------------------------------------------------------------------

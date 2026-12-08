@@ -1,10 +1,11 @@
 """Public interface of the contacts module. Other modules import only from here."""
 
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import ColumnElement, Select, and_, case, func, select
+from sqlalchemy import ColumnElement, Select, and_, func, select
 from sqlalchemy.orm import Session
 
 from app.core.audit import record_audit
@@ -18,8 +19,9 @@ from app.modules.contacts.policies import mine, readable_contacts
 
 __all__ = [
     "EXPORT",
-    "audience_counts",
-    "audience_page",
+    "MailState",
+    "audience",
+    "mail_states",
     "export_table",
     "contact_account_id",
     "contact_ids_by_account",
@@ -360,60 +362,19 @@ def _audience(
     return conditions
 
 
-def audience_counts(
-    session: Session,
-    principal: Principal,
-    *,
-    preferred_languages: tuple[str, ...] = (),
-    owner_id: uuid.UUID | None = None,
-    primary_only: bool = False,
-    has_account: bool | None = None,
-    account_ids: Select[uuid.UUID] | None = None,
-) -> dict[str, int]:
-    """How many contacts match, and how many of them can be written to. Only contacts the person
-    may read are counted (the same rule as the contact list). Reachable = an e-mail address and a
-    granted consent; the rest are counted by the first reason that applies (address, then consent).
-    One query, numbers only: no names or addresses leave this function."""
-    conditions = _audience(
-        principal, preferred_languages, owner_id, primary_only, has_account, account_ids
-    )
-    no_email = func.coalesce(func.btrim(Contact.email), "") == ""
-    row = session.execute(
-        select(
-            func.count(),
-            func.count(case((no_email, 1))),
-            func.count(case((~no_email & (Contact.email_consent == "unknown"), 1))),
-            func.count(case((~no_email & (Contact.email_consent == "withdrawn"), 1))),
-            func.count(case((~no_email & (Contact.email_consent == "granted"), 1))),
-        ).where(*conditions)
-    ).one()
-    return {
-        "matching": int(row[0]),
-        "no_email": int(row[1]),
-        "consent_unknown": int(row[2]),
-        "consent_withdrawn": int(row[3]),
-        "reachable": int(row[4]),
-    }
+@dataclass(frozen=True)
+class MailState:
+    """A person's name, address and answer - for deciding whether they may be written to. The
+    address stays inside the caller; it is never returned by an API."""
+
+    name: str
+    email: str | None
+    consent: str
 
 
-def audience_page(
-    session: Session,
-    principal: Principal,
-    *,
-    preferred_languages: tuple[str, ...] = (),
-    owner_id: uuid.UUID | None = None,
-    primary_only: bool = False,
-    has_account: bool | None = None,
-    account_ids: Select[uuid.UUID] | None = None,
-    limit: int,
-    offset: int,
-) -> tuple[list[tuple[uuid.UUID, str, str | None]], int]:
-    """One page of the matching contacts as (id, full name, why they cannot be written to or
-    None), and the total. No addresses."""
-    conditions = _audience(
-        principal, preferred_languages, owner_id, primary_only, has_account, account_ids
-    )
-    total = session.scalar(select(func.count()).select_from(Contact).where(*conditions)) or 0
+def _mail_states(
+    session: Session, conditions: list[ColumnElement[bool]]
+) -> dict[uuid.UUID, MailState]:
     rows = session.execute(
         select(
             Contact.id,
@@ -424,18 +385,41 @@ def audience_page(
         )
         .where(*conditions)
         .order_by(func.lower(Contact.last_name), Contact.id)
-        .limit(limit)
-        .offset(offset)
     )
-    page = []
-    for row in rows:
-        if not (row.email or "").strip():
-            reason: str | None = "no_email"
-        else:
-            reason = None if row.email_consent == "granted" else f"consent_{row.email_consent}"
-        name = " ".join(p for p in (row.first_name, row.last_name) if p)
-        page.append((row.id, name, reason))
-    return page, total
+    return {
+        row.id: MailState(
+            " ".join(p for p in (row.first_name, row.last_name) if p),
+            row.email,
+            row.email_consent,
+        )
+        for row in rows
+    }
+
+
+def audience(
+    session: Session,
+    principal: Principal,
+    *,
+    preferred_languages: tuple[str, ...] = (),
+    owner_id: uuid.UUID | None = None,
+    primary_only: bool = False,
+    has_account: bool | None = None,
+    account_ids: Select[uuid.UUID] | None = None,
+) -> dict[uuid.UUID, MailState]:
+    """The contacts matching these conditions that the person may read, ordered by name."""
+    return _mail_states(
+        session,
+        _audience(principal, preferred_languages, owner_id, primary_only, has_account, account_ids),
+    )
+
+
+def mail_states(
+    session: Session, principal: Principal, contact_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, MailState]:
+    """The same for these contacts; ones the person may not read are left out."""
+    if not contact_ids:
+        return {}
+    return _mail_states(session, [readable_contacts(principal), Contact.id.in_(contact_ids)])
 
 
 def set_email_consent(

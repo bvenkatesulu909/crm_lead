@@ -18,6 +18,7 @@ from app.core.audit import record_audit
 from app.core.auth.principal import Principal
 from app.core.auth.rbac import Permission
 from app.core.errors import ConflictError, DomainError, ForbiddenError, NotFoundError
+from app.modules.accounts import api as accounts_api
 from app.modules.contacts import api as contacts_api
 from app.modules.marketing import rules, segment_repository, segment_rules
 from app.modules.marketing.models import Segment
@@ -87,15 +88,37 @@ def _description(value: str | None) -> str | None:
         raise InvalidSegmentError(str(exc)) from None
 
 
+def _wanted(principal: Principal, conditions: Conditions) -> dict[str, Any]:
+    """The conditions as the contacts module takes them."""
+    for value in conditions.account_segments:
+        if value not in accounts_api.ACCOUNT_SEGMENTS:
+            raise InvalidSegmentError("Unknown customer segment.")
+    company = conditions.company
+    return {
+        "preferred_languages": conditions.preferred_languages,
+        "owner_id": conditions.owner_id,
+        "primary_only": conditions.primary_only,
+        "has_account": conditions.has_account,
+        "account_ids": accounts_api.account_ids_matching(principal, **company) if company else None,
+    }
+
+
 def count(session: Session, principal: Principal, conditions: Conditions) -> dict[str, int]:
     """Numbers for these conditions, as the person asking (record-level read rules apply)."""
-    return contacts_api.audience_counts(
+    return contacts_api.audience_counts(session, principal, **_wanted(principal, conditions))
+
+
+def people(
+    session: Session, principal: Principal, segment_id: uuid.UUID, *, limit: int, offset: int
+) -> tuple[list[tuple[uuid.UUID, str, str | None]], int]:
+    """One page of who matches a saved segment right now."""
+    item = get_segment(session, principal, segment_id)
+    return contacts_api.audience_page(
         session,
         principal,
-        preferred_languages=conditions.preferred_languages,
-        owner_id=conditions.owner_id,
-        primary_only=conditions.primary_only,
-        has_account=conditions.has_account,
+        **_wanted(principal, conditions_of(item)),
+        limit=limit,
+        offset=offset,
     )
 
 

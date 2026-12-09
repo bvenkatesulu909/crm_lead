@@ -209,6 +209,22 @@ class CampaignReportPage(BaseModel):
     offset: int
 
 
+class SegmentPerson(BaseModel):
+    """No e-mail address on purpose."""
+
+    contact_id: uuid.UUID
+    name: str
+    reachable: bool
+    reason: str | None
+
+
+class SegmentPeoplePage(BaseModel):
+    items: list[SegmentPerson]
+    total: int
+    limit: int
+    offset: int
+
+
 class MemberAdd(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

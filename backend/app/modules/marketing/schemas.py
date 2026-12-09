@@ -209,6 +209,14 @@ class CampaignReportPage(BaseModel):
     offset: int
 
 
+class CampaignMessagePreview(BaseModel):
+    subject: str
+    body: str
+    missing: list[str]
+    # True: these are the words sent for approval. False: the template as it is now.
+    frozen: bool
+
+
 class SegmentPerson(BaseModel):
     """No e-mail address on purpose."""
 

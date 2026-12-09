@@ -66,6 +66,9 @@ class Campaign(UUIDPrimaryKeyMixin, TenantOwnedMixin, TimestampMixin, VersionedM
             ["email_templates.tenant_id", "email_templates.id"],
             ondelete="RESTRICT",
         ),
+        CheckConstraint(
+            "(message_subject IS NULL) = (message_body IS NULL)", name="message_copy_complete"
+        ),
         CheckConstraint(f"char_length(name) BETWEEN 1 AND {rules.NAME_MAX}", name="name_length"),
         CheckConstraint(
             f"description IS NULL OR char_length(description) <= {rules.DESCRIPTION_MAX}",
@@ -118,6 +121,9 @@ class Campaign(UUIDPrimaryKeyMixin, TenantOwnedMixin, TimestampMixin, VersionedM
     archived_at: Mapped[datetime | None] = mapped_column(default=None)
     segment_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, default=None)
     template_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, default=None)
+    # The template's words as they were sent for approval; later template edits do not touch them.
+    message_subject: Mapped[str | None] = mapped_column(String(200), default=None)
+    message_body: Mapped[str | None] = mapped_column(Text, default=None)
     submitted_by: Mapped[uuid.UUID | None] = mapped_column(Uuid, default=None)
     submitted_at: Mapped[datetime | None] = mapped_column(default=None)
     approved_by: Mapped[uuid.UUID | None] = mapped_column(Uuid, default=None)

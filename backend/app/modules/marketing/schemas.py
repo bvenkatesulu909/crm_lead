@@ -143,6 +143,8 @@ class AudienceCounts(BaseModel):
     no_email: int
     consent_unknown: int
     consent_withdrawn: int
+    # The address is on the blocked list (unsubscribed or similar).
+    suppressed: int
 
 
 class SegmentRead(BaseModel):
@@ -186,6 +188,27 @@ class SegmentPerson(BaseModel):
 class SegmentPeoplePage(BaseModel):
     items: list[SegmentPerson]
     total: int
+    limit: int
+    offset: int
+
+
+class ConsentCheckPerson(BaseModel):
+    """No e-mail address on purpose."""
+
+    contact_id: uuid.UUID | None
+    lead_id: uuid.UUID | None
+    name: str | None
+    reachable: bool
+    reason: str | None
+
+
+class ConsentCheck(BaseModel):
+    """Who the campaign would reach today. ``reasons`` counts the people left out."""
+
+    total: int
+    reachable: int
+    reasons: dict[str, int]
+    items: list[ConsentCheckPerson]
     limit: int
     offset: int
 

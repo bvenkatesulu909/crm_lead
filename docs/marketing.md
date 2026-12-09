@@ -370,6 +370,23 @@ only. Nothing is sent, and the unsubscribe link in a preview is a dummy.
 step must refuse a campaign without a copy. No postal address is stored anywhere yet; the preview shows a
 placeholder and sending needs a real one. Campaigns approved before 0095 have no copy.
 
+## MKT-306: who may be e-mailed, checked the same way everywhere (2026-12-08)
+
+`GET /api/v1/marketing/campaigns/{id}/consent-check?limit=&offset=` says who the campaign would reach
+**today**: its members (not removed ones) plus the contacts its segment finds, each once. It returns the
+total, how many are reachable, a count per reason (`no_record`, `no_email`, `consent_unknown`,
+`consent_withdrawn`, `suppressed`) and a page of people with names. No e-mail addresses. Managers and
+administrators only. It changes nothing; sending will check each person again.
+
+Segment counts and the people list now use the **same rule as the pre-send check** (`send_gate`): an
+address, "granted" on the record, "granted" as the newest consent-history answer, and the address not
+blocked. Before, they looked at the record only. Counts have a new field `suppressed`.
+
+**Limits:** the segment screens do not list `suppressed` among the people left out yet. Counting reads every
+matching contact (fine for thousands, not for millions). Converting a lead copies its consent to the new
+contact but **not into the consent history**, so such a contact counts as `consent_unknown` (and would not be
+sent to); to be fixed separately.
+
 ## Not in Sprint 1
 
 Sending anything, templates (they will come from the Communication Center, ADR 0012),

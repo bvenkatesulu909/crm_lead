@@ -9,6 +9,7 @@ e-mail consent. The service never commits; the router commits once.
 """
 
 import uuid
+from collections import Counter
 from datetime import UTC, datetime
 from typing import Any
 
@@ -20,7 +21,7 @@ from app.core.auth.rbac import Permission
 from app.core.errors import ConflictError, DomainError, ForbiddenError, NotFoundError
 from app.modules.accounts import api as accounts_api
 from app.modules.contacts import api as contacts_api
-from app.modules.marketing import rules, segment_repository, segment_rules
+from app.modules.marketing import rules, segment_repository, segment_rules, send_gate
 from app.modules.marketing.models import Segment
 from app.modules.marketing.segment_rules import Conditions
 
@@ -103,23 +104,50 @@ def _wanted(principal: Principal, conditions: Conditions) -> dict[str, Any]:
     }
 
 
+def decide(
+    session: Session, principal: Principal, people: dict[uuid.UUID, contacts_api.MailState]
+) -> dict[uuid.UUID, send_gate.Decision]:
+    """Each contact judged by the same rules as the check made just before sending."""
+    if principal.tenant_id is None:
+        raise ForbiddenError("Segments belong to people in an organisation.")
+    return send_gate.check_many(
+        session,
+        principal.tenant_id,
+        contacts={i: (p.email, p.consent) for i, p in people.items()},
+        leads={},
+    )
+
+
 def count(session: Session, principal: Principal, conditions: Conditions) -> dict[str, int]:
     """Numbers for these conditions, as the person asking (record-level read rules apply)."""
-    return contacts_api.audience_counts(session, principal, **_wanted(principal, conditions))
+    people = contacts_api.audience(session, principal, **_wanted(principal, conditions))
+    decisions = decide(session, principal, people)
+    counted = Counter(d.reason for d in decisions.values())
+    return {
+        "matching": len(people),
+        "reachable": counted[None],
+        "no_email": counted["no_email"],
+        "consent_unknown": counted["consent_unknown"],
+        "consent_withdrawn": counted["consent_withdrawn"],
+        "suppressed": counted["suppressed"],
+    }
+
+
+def segment_audience(
+    session: Session, principal: Principal, segment_id: uuid.UUID
+) -> dict[uuid.UUID, contacts_api.MailState]:
+    item = get_segment(session, principal, segment_id)
+    return contacts_api.audience(session, principal, **_wanted(principal, conditions_of(item)))
 
 
 def people(
     session: Session, principal: Principal, segment_id: uuid.UUID, *, limit: int, offset: int
 ) -> tuple[list[tuple[uuid.UUID, str, str | None]], int]:
     """One page of who matches a saved segment right now."""
-    item = get_segment(session, principal, segment_id)
-    return contacts_api.audience_page(
-        session,
-        principal,
-        **_wanted(principal, conditions_of(item)),
-        limit=limit,
-        offset=offset,
-    )
+    found = segment_audience(session, principal, segment_id)
+    page = {i: found[i] for i in list(found)[offset : offset + limit]}
+    decisions = decide(session, principal, page)
+    return [(i, p.name, decisions[i].reason) for i, p in page.items()], len(found)
 
 
 def preview(session: Session, principal: Principal, raw: dict[str, Any] | None) -> dict[str, int]:

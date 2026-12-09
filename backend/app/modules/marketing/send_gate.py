@@ -7,7 +7,9 @@ and no active suppression. The caller binds the organisation (and, for leads, a 
 """
 
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 
 from sqlalchemy.orm import Session
 
@@ -46,21 +48,68 @@ def check(
         state = leads_api.email_state(session, tenant_id, lead_id)
     else:
         raise ValueError("give a contact or a lead, not both and not neither")
+    return _decide(
+        state,
+        lambda: consent.current_status(session, tenant_id, contact_id=contact_id, lead_id=lead_id),
+        lambda address: consent.is_suppressed(session, tenant_id, address),
+    )
+
+
+def check_many(
+    session: Session,
+    tenant_id: uuid.UUID,
+    *,
+    contacts: dict[uuid.UUID, tuple[str | None, str]],
+    leads: dict[uuid.UUID, tuple[str | None, str]],
+) -> dict[uuid.UUID, Decision]:
+    """``check`` for many people whose (address, answer) the caller has already read: the same
+    rules, with the consent history and the blocked list fetched in one go."""
+    consent = communications_api.consent_service
+    states = {**contacts, **leads}
+    ledger = consent.current_statuses(
+        session, tenant_id, contact_ids=list(contacts), lead_ids=list(leads)
+    )
+    usable = [
+        cleaned
+        for address, _ in states.values()
+        if consent.is_usable_address(cleaned := (address or "").strip())
+    ]
+    blocked = consent.blocked_among(session, tenant_id, usable)
+    return {
+        person: _decide(
+            state,
+            partial(_answer, ledger, person),
+            lambda address: address in blocked,
+        )
+        for person, state in states.items()
+    }
+
+
+def _answer(ledger: dict[uuid.UUID, str], person: uuid.UUID) -> str:
+    return ledger.get(person, "unknown")
+
+
+def _decide(
+    state: tuple[str | None, str] | None,
+    ledger_answer: Callable[[], str],
+    is_blocked: Callable[[str], bool],
+) -> Decision:
+    """The rule itself. The two lookups are only made when the earlier tests pass."""
     if state is None:
         return _no("no_record")
     address, answer = state
     cleaned = (address or "").strip()
-    if not consent.is_usable_address(cleaned):
+    if not communications_api.consent_service.is_usable_address(cleaned):
         return _no("no_email")
     if answer == "withdrawn":
         return _no("consent_withdrawn")
     if answer != "granted":
         return _no("consent_unknown")
-    ledger = consent.current_status(session, tenant_id, contact_id=contact_id, lead_id=lead_id)
+    ledger = ledger_answer()
     if ledger == "withdrawn":
         return _no("consent_withdrawn")
     if ledger != "granted":
         return _no("consent_unknown")
-    if consent.is_suppressed(session, tenant_id, cleaned):
+    if is_blocked(cleaned):
         return _no("suppressed")
     return Decision(True, None, cleaned)

@@ -15,6 +15,7 @@ from app.core.auth.principal import Principal
 from app.core.auth.rbac import Role, permissions_for
 from app.core.db import bind_tenant
 from app.core.errors import ForbiddenError
+from app.modules.communications import api as communications_api
 from app.modules.contacts.models import Contact
 from app.modules.marketing import segment_service
 from tests.auth_helpers import TEST_ISSUER
@@ -67,18 +68,32 @@ def seed_contacts(world: Any, db_session: Any) -> None:
         {"last_name": "Blank address", "email": "   "},  # blank address wins over unknown consent
     ]
     bind_tenant(db_session, alpha)
-    for row in rows:
-        db_session.add(Contact(tenant_id=alpha, **row))
+    added = [Contact(tenant_id=alpha, **row) for row in rows]
+    db_session.add_all(added)
+    db_session.flush()
+    # A yes counts only with an answer in the consent history, as when staff record it.
+    for contact in added:
+        if contact.email_consent == "granted":
+            communications_api.consent_service.record_consent(
+                db_session,
+                tenant_id=alpha,
+                contact_id=contact.id,
+                status="granted",
+                source="staff",
+            )
     db_session.flush()
     bind_tenant(db_session, beta)
-    db_session.add(
-        Contact(
-            tenant_id=beta,
-            last_name="Other organisation",
-            email="z@example.test",
-            email_consent="granted",
-            email_consent_at=NOW,
-        )
+    other = Contact(
+        tenant_id=beta,
+        last_name="Other organisation",
+        email="z@example.test",
+        email_consent="granted",
+        email_consent_at=NOW,
+    )
+    db_session.add(other)
+    db_session.flush()
+    communications_api.consent_service.record_consent(
+        db_session, tenant_id=beta, contact_id=other.id, status="granted", source="staff"
     )
     db_session.flush()
 
@@ -178,6 +193,7 @@ def test_counts_explain_who_cannot_be_reached(api, auth, world, db_session) -> N
         "no_email": 4,
         "consent_unknown": 1,
         "consent_withdrawn": 1,
+        "suppressed": 0,
     }
     assert (
         counts["reachable"]
@@ -242,6 +258,7 @@ def test_the_counts_hold_numbers_only(api, auth, world, db_session) -> None:
         "no_email",
         "consent_unknown",
         "consent_withdrawn",
+        "suppressed",
     }
     assert all(isinstance(v, int) for v in counts.values())
 

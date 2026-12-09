@@ -18,8 +18,11 @@ from app.core.audit import record_audit
 from app.core.auth.principal import Principal
 from app.core.auth.rbac import Permission
 from app.core.errors import ConflictError, DomainError, ForbiddenError, NotFoundError
+from app.modules.accounts import api as accounts_api
 from app.modules.communications import api as communications_api
-from app.modules.marketing import repository, rules
+from app.modules.contacts import api as contacts_api
+from app.modules.identity import api as identity_api
+from app.modules.marketing import repository, rules, sending_rules
 from app.modules.marketing.models import Campaign
 
 ENTITY = "campaign"
@@ -65,6 +68,14 @@ class TemplateNotAvailableError(DomainError):
     def __init__(self) -> None:
         # The same words for a made-up id, another organisation's template and an inactive one.
         super().__init__("Choose an e-mail template that exists and is active.")
+
+
+class NoMessageError(DomainError):
+    status_code = 422
+    code = "campaign_has_no_message"
+
+    def __init__(self) -> None:
+        super().__init__("Choose an e-mail template to see the message.")
 
 
 class SegmentNotAvailableError(DomainError):
@@ -407,6 +418,7 @@ def back_to_draft(item: Campaign) -> None:
     item.status = "draft"
     item.submitted_by = item.submitted_at = None
     item.approved_by = item.approved_at = None
+    item.message_subject = item.message_body = None
 
 
 def _locked(
@@ -435,6 +447,12 @@ def submit_campaign(
     if item.segment_id is None:
         raise InvalidCampaignError("Choose an audience before sending the campaign for approval.")
     _check_segment(session, tenant_id, item.segment_id)
+    words = None
+    if item.template_id is not None:
+        words = communications_api.template_text(session, tenant_id, item.template_id)
+        if words is None:
+            raise TemplateNotAvailableError
+    item.message_subject, item.message_body = words or (None, None)
     item.status = "pending_approval"
     item.submitted_by, item.submitted_at = principal.user_id, datetime.now(UTC)
     item.approved_by = item.approved_at = None
@@ -447,7 +465,10 @@ def submit_campaign(
         action="campaign.submitted",
         entity_type=ENTITY,
         entity_id=item.id,
-        changes={"status": {"old": "draft", "new": "pending_approval"}},
+        changes={
+            "status": {"old": "draft", "new": "pending_approval"},
+            "message_frozen": words is not None,
+        },
     )
     return item
 
@@ -519,3 +540,63 @@ def reject_campaign(
         changes={"status": {"old": "pending_approval", "new": "draft"}},
     )
     return item
+
+
+# A preview must never look like something that was sent, or carry a working unsubscribe link.
+PREVIEW_ADDRESS = "[Your organisation's postal address - added when the e-mail is sent]"
+PREVIEW_UNSUBSCRIBE = "https://example.invalid/unsubscribe/preview"
+
+
+def message_preview(
+    session: Session, principal: Principal, campaign_id: uuid.UUID, contact_id: uuid.UUID | None
+) -> tuple[str, str, list[str], bool]:
+    """(subject, body with footer, placeholders without a value, from the frozen copy).
+
+    The copy sent for approval if there is one, otherwise the template as it is now. Sample
+    values, or a contact the person may read. Nothing is stored or sent."""
+    tenant_id = _require(
+        principal, Permission.MARKETING_WRITE, "You may not preview campaign messages."
+    )
+    item = repository.get(session, tenant_id, campaign_id, active_only=False)
+    if item is None:
+        raise CampaignNotFoundError
+    frozen = item.message_subject is not None and item.message_body is not None
+    if frozen:
+        words = (str(item.message_subject), str(item.message_body))
+    else:
+        found = (
+            communications_api.any_template_text(session, principal, item.template_id)
+            if item.template_id is not None
+            else None
+        )
+        if found is None:
+            raise NoMessageError
+        words = found
+
+    # "Sender" is whoever sent it for approval, so every reviewer reads the same text.
+    sender = principal
+    if item.submitted_by is not None:
+        sender = identity_api.staff_principal(session, tenant_id, item.submitted_by) or principal
+    values: dict[str, str | None] = {
+        "sender.name": sender.display_name,
+        "sender.email": sender.email,
+        "organisation.name": identity_api.tenant_name(session, tenant_id),
+    }
+    if contact_id is None:
+        values |= communications_api.sample_recipient()
+    else:
+        person = contacts_api.contact_recipient(session, principal, contact_id)
+        if person is None:
+            raise NotFoundError("There is no such contact.")
+        values |= {
+            "recipient.first_name": person.first_name,
+            "recipient.full_name": person.full_name,
+            "recipient.company": (
+                accounts_api.account_name(session, tenant_id, person.account_id)
+                if person.account_id is not None
+                else None
+            ),
+        }
+    subject, body, missing = communications_api.fill_message(*words, values)
+    body = sending_rules.with_footer(body, PREVIEW_ADDRESS, PREVIEW_UNSUBSCRIBE)
+    return subject, body, missing, frozen

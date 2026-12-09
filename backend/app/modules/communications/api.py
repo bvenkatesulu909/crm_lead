@@ -11,12 +11,16 @@ from app.core.auth.principal import Principal
 from app.core.config import Settings, get_settings
 from app.core.mail import Mailer
 from app.core.outbox import DeadJobHandler, Job, JobHandler, PermanentJobError
-from app.modules.communications import consent_service, follow_up_rules, repository, service
+from app.modules.communications import consent_service, follow_up_rules, repository, rules, service
 
 EMAIL_JOB = service.EMAIL_JOB
 
 __all__ = [
     "active_template_exists",
+    "any_template_text",
+    "fill_message",
+    "sample_recipient",
+    "template_text",
     "template_labels",
     "EMAIL_JOB",
     "consent_service",
@@ -115,6 +119,35 @@ def template_labels(
 ) -> dict[uuid.UUID, tuple[str, bool]]:
     """{template id: (name, is_active)}, for showing a campaign's template."""
     return repository.template_labels(session, tenant_id, ids)
+
+
+def template_text(
+    session: Session, tenant_id: uuid.UUID, template_id: uuid.UUID
+) -> tuple[str, str] | None:
+    """(subject, body) of an ACTIVE template, placeholders still in place."""
+    found = repository.get_active_template(session, tenant_id, template_id)
+    return None if found is None else (found.subject, found.body)
+
+
+def any_template_text(
+    session: Session, principal: Principal, template_id: uuid.UUID
+) -> tuple[str, str] | None:
+    """The same for any template this person may read, deactivated ones included."""
+    found = repository.get_readable_template(session, principal, template_id)
+    return None if found is None else (found.subject, found.body)
+
+
+def fill_message(
+    subject: str, body: str, values: dict[str, str | None]
+) -> tuple[str, str, list[str]]:
+    """Placeholders filled in one pass; also the names of those that had no value."""
+    filled_subject, first = rules.render(subject, values, single_line=True)
+    filled_body, second = rules.render(body, values)
+    return filled_subject, filled_body, list(dict.fromkeys(first + second))
+
+
+def sample_recipient() -> dict[str, str | None]:
+    return dict(rules.SAMPLE_RECIPIENT)
 
 
 def queued_text(

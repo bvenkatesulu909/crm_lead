@@ -353,6 +353,23 @@ another organisation's segment is 404. The list and the counts use one shared co
 **Known limit:** the segment *screens* do not know these filters yet. Editing such a segment on screen would
 drop them and so widen the audience. Lead status and source filters are not built.
 
+## MKT-305: the approved words stay the approved words (2026-12-08)
+
+Templates are written in the Communication Center; a campaign only points at one. Sending a campaign for
+approval now **copies the template's subject and body onto the campaign** (migration 0095). Editing or
+deactivating the template later does not change that copy. Rejecting the campaign, or editing a scheduled
+one back to draft, throws the copy away. A deactivated template cannot be submitted. The audit entry says
+`message_frozen`, never the words.
+
+`GET /api/v1/marketing/campaigns/{id}/message-preview[?contact_id=]` shows the e-mail with the footer:
+the copy if there is one (`frozen: true`), otherwise the template as it is now. Sample values, or a contact
+you may read. "Sender" means the person who sent the campaign for approval. Managers and administrators
+only. Nothing is sent, and the unsubscribe link in a preview is a dummy.
+
+**Not done:** a template is still optional at submission (the screens cannot choose one yet), so the sending
+step must refuse a campaign without a copy. No postal address is stored anywhere yet; the preview shows a
+placeholder and sending needs a real one. Campaigns approved before 0095 have no copy.
+
 ## MKT-306: who may be e-mailed, checked the same way everywhere (2026-12-08)
 
 `GET /api/v1/marketing/campaigns/{id}/consent-check?limit=&offset=` says who the campaign would reach

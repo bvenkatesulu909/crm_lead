@@ -20,6 +20,7 @@ from app.modules.marketing.models import Campaign
 from app.modules.marketing.schemas import (
     CampaignCreate,
     CampaignDecision,
+    CampaignMessagePreview,
     CampaignPage,
     CampaignRead,
     CampaignStatusChange,
@@ -239,3 +240,20 @@ def reject_campaign(
     )
     session.commit()
     return _one(session, principal, item)
+
+
+@router.get(
+    "/campaigns/{campaign_id}/message-preview",
+    summary="The campaign's e-mail with sample values or for one contact (nothing is sent)",
+    responses=problem_responses(403, 404, 422),
+)
+def message_preview(
+    campaign_id: uuid.UUID,
+    principal: Writer,
+    session: Db,
+    contact_id: uuid.UUID | None = None,
+) -> CampaignMessagePreview:
+    subject, body, missing, frozen = service.message_preview(
+        session, principal, campaign_id, contact_id
+    )
+    return CampaignMessagePreview(subject=subject, body=body, missing=missing, frozen=frozen)

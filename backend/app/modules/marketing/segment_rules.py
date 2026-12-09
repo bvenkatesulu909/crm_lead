@@ -14,7 +14,14 @@ from typing import Any
 NAME_MAX = 120
 MAX_LANGUAGES = 5
 _LANGUAGE = re.compile(r"^[a-z]{2}$")
-ALLOWED_KEYS = frozenset({"preferred_languages", "owner_id", "primary_only", "has_account"})
+MAX_COMPANY_VALUES = 10
+COMPANY_VALUE_MAX = 100
+# Conditions about the company the contact works at.
+COMPANY_KEYS = ("countries", "regions", "cities", "industries", "account_segments")
+ALLOWED_KEYS = frozenset(
+    {"preferred_languages", "owner_id", "primary_only", "has_account", *COMPANY_KEYS}
+)
+_COUNTRY = re.compile(r"^[A-Z]{2}$")
 
 # Why a matching contact cannot be written to. The order is the order the reasons are checked in.
 UNREACHABLE_REASONS = ("no_email", "consent_unknown", "consent_withdrawn")
@@ -30,6 +37,16 @@ class Conditions:
     owner_id: uuid.UUID | None = None
     primary_only: bool = False
     has_account: bool | None = None
+    countries: tuple[str, ...] = ()
+    regions: tuple[str, ...] = ()
+    cities: tuple[str, ...] = ()
+    industries: tuple[str, ...] = ()
+    account_segments: tuple[str, ...] = ()
+
+    @property
+    def company(self) -> dict[str, tuple[str, ...]]:
+        """The company conditions that are set."""
+        return {key: getattr(self, key) for key in COMPANY_KEYS if getattr(self, key)}
 
     def as_json(self) -> dict[str, Any]:
         """Only what is set, so the stored document stays small and stable."""
@@ -42,7 +59,27 @@ class Conditions:
             data["primary_only"] = True
         if self.has_account is not None:
             data["has_account"] = self.has_account
+        data.update({key: list(values) for key, values in self.company.items()})
         return data
+
+
+def _company_values(raw: dict[str, Any], key: str) -> tuple[str, ...]:
+    """A short list of words. Free-text values are compared ignoring capitals."""
+    items = raw.get(key) or []
+    if not isinstance(items, list) or len(items) > MAX_COMPANY_VALUES:
+        raise InvalidSegmentError(f"{key}: choose at most {MAX_COMPANY_VALUES} values, as a list.")
+    values: set[str] = set()
+    for item in items:
+        text = item.strip() if isinstance(item, str) else ""
+        if not 1 <= len(text) <= COMPANY_VALUE_MAX or not text.isprintable():
+            raise InvalidSegmentError(f"{key}: each value is 1 to {COMPANY_VALUE_MAX} characters.")
+        if key == "countries":
+            if not _COUNTRY.fullmatch(text):
+                raise InvalidSegmentError("A country is a two-letter capital code, like IN.")
+        else:
+            text = text.lower()
+        values.add(text)
+    return tuple(sorted(values))
 
 
 def parse_conditions(raw: dict[str, Any] | None) -> Conditions:
@@ -75,7 +112,16 @@ def parse_conditions(raw: dict[str, Any] | None) -> Conditions:
     ):
         raise InvalidSegmentError("Yes/no conditions must be true or false.")
 
+    company = {key: _company_values(raw, key) for key in COMPANY_KEYS}
+    if has_account is False and any(company.values()):
+        raise InvalidSegmentError("Company conditions cannot be used for people without a company.")
+
     return Conditions(
+        countries=company["countries"],
+        regions=company["regions"],
+        cities=company["cities"],
+        industries=company["industries"],
+        account_segments=company["account_segments"],
         preferred_languages=tuple(sorted(languages)),
         owner_id=owner,
         primary_only=primary,
@@ -97,4 +143,12 @@ def describe(conditions: Conditions) -> list[str]:
         lines.append("Works at a customer account")
     elif conditions.has_account is False:
         lines.append("Not linked to an account")
+    words = {
+        "countries": "Company country",
+        "regions": "Company region",
+        "cities": "Company city",
+        "industries": "Company industry",
+        "account_segments": "Customer segment",
+    }
+    lines += [f"{words[key]}: " + ", ".join(values) for key, values in conditions.company.items()]
     return lines

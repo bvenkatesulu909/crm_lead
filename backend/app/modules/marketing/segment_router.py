@@ -22,6 +22,8 @@ from app.modules.marketing.schemas import (
     SegmentArchive,
     SegmentCreate,
     SegmentPage,
+    SegmentPeoplePage,
+    SegmentPerson,
     SegmentPreviewRequest,
     SegmentRead,
     SegmentUpdate,
@@ -145,3 +147,26 @@ def archive_segment(
     item = segment_service.archive_segment(session, principal, segment_id, version=body.version)
     session.commit()
     return _read(session, principal, item, counts=False)
+
+
+@router.get(
+    "/{segment_id}/people",
+    summary="Who matches a segment now, and whether each can be e-mailed",
+    responses=problem_responses(403, 404, 422),
+)
+def segment_people(
+    segment_id: uuid.UUID,
+    principal: Writer,
+    session: Db,
+    limit: Annotated[int, Query(ge=1, le=100)] = 25,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> SegmentPeoplePage:
+    rows, total = segment_service.people(session, principal, segment_id, limit=limit, offset=offset)
+    return SegmentPeoplePage(
+        items=[
+            SegmentPerson(contact_id=i, name=n, reachable=r is None, reason=r) for i, n, r in rows
+        ],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )

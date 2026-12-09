@@ -336,6 +336,23 @@ Who is in a campaign, under `/api/v1/marketing/campaigns/{id}/members`. **Adding
 - Answers hold a name but no e-mail address. Audit: `campaign.members_added`, `campaign.member_removed` (ids only).
 - Not here: adding a whole segment, consent eligibility (MKT-306), screens.
 
+## MKT-304: company filters and the list of matching people (2026-12-08)
+
+A segment can now also filter on **the company the contact works at**: `countries` (two-letter codes such as
+`IN`), `regions` (state), `cities`, `industries` and `account_segments` (`enterprise`, `mid_market`,
+`small_business`, `public_sector`, `non_profit`). Up to 10 values each. Values of one condition are
+alternatives (Vijayawada *or* Guntur); different conditions must all hold. Capitals are ignored for region,
+city and industry. A contact without a company never matches a company condition, so
+`has_account: false` together with one is refused.
+
+`GET /api/v1/marketing/segments/{id}/people?limit=25&offset=0` lists who matches now (at most 100 a page):
+contact id, name, `reachable` and, if not, the reason (`no_email`, `consent_unknown`, `consent_withdrawn`).
+**No e-mail addresses.** Managers and administrators only; only contacts and companies the person may read;
+another organisation's segment is 404. The list and the counts use one shared condition builder. No migration.
+
+**Known limit:** the segment *screens* do not know these filters yet. Editing such a segment on screen would
+drop them and so widen the audience. Lead status and source filters are not built.
+
 ## MKT-305: the approved words stay the approved words (2026-12-08)
 
 Templates are written in the Communication Center; a campaign only points at one. Sending a campaign for

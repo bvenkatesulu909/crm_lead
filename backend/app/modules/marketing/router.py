@@ -15,7 +15,7 @@ from app.core.auth.rbac import Permission
 from app.core.db import get_db_session
 from app.core.errors import problem_responses
 from app.modules.identity.api import require_any_permission
-from app.modules.marketing import report_service, rules, service
+from app.modules.marketing import consent_check, report_service, rules, service
 from app.modules.marketing.models import Campaign
 from app.modules.marketing.schemas import (
     CampaignCreate,
@@ -31,6 +31,8 @@ from app.modules.marketing.schemas import (
     CampaignSummary,
     CampaignUpdate,
     ChannelRead,
+    ConsentCheck,
+    ConsentCheckPerson,
 )
 
 router = APIRouter(prefix="/marketing", tags=["marketing"])
@@ -298,6 +300,38 @@ def report_overview(
             for item, figures in rows
         ],
         total=total,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get(
+    "/campaigns/{campaign_id}/consent-check",
+    summary="Who the campaign would reach today, and why others are left out (nothing is sent)",
+    responses=problem_responses(403, 404, 422),
+)
+def check_consent(
+    campaign_id: uuid.UUID,
+    principal: Writer,
+    session: Db,
+    limit: Annotated[int, Query(ge=1, le=100)] = 25,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> ConsentCheck:
+    result = consent_check.run(session, principal, campaign_id, limit=limit, offset=offset)
+    return ConsentCheck(
+        total=result.total,
+        reachable=result.reachable,
+        reasons=result.reasons,
+        items=[
+            ConsentCheckPerson(
+                contact_id=p.contact_id,
+                lead_id=p.lead_id,
+                name=p.name,
+                reachable=p.reason is None,
+                reason=p.reason,
+            )
+            for p in result.people
+        ],
         limit=limit,
         offset=offset,
     )

@@ -1895,6 +1895,10 @@
           "reachable": {
             "title": "Reachable",
             "type": "integer"
+          },
+          "suppressed": {
+            "title": "Suppressed",
+            "type": "integer"
           }
         },
         "required": [
@@ -1902,7 +1906,8 @@
           "reachable",
           "no_email",
           "consent_unknown",
-          "consent_withdrawn"
+          "consent_withdrawn",
+          "suppressed"
         ],
         "title": "AudienceCounts",
         "type": "object"
@@ -5130,6 +5135,115 @@
           "version"
         ],
         "title": "Complete",
+        "type": "object"
+      },
+      "ConsentCheck": {
+        "description": "Who the campaign would reach today. ``reasons`` counts the people left out.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ConsentCheckPerson"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "reachable": {
+            "title": "Reachable",
+            "type": "integer"
+          },
+          "reasons": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Reasons",
+            "type": "object"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "reachable",
+          "reasons",
+          "items",
+          "limit",
+          "offset"
+        ],
+        "title": "ConsentCheck",
+        "type": "object"
+      },
+      "ConsentCheckPerson": {
+        "description": "No e-mail address on purpose.",
+        "properties": {
+          "contact_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact Id"
+          },
+          "lead_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lead Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "reachable": {
+            "title": "Reachable",
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "contact_id",
+          "lead_id",
+          "name",
+          "reachable",
+          "reason"
+        ],
+        "title": "ConsentCheckPerson",
         "type": "object"
       },
       "ContactArchive": {
@@ -39828,6 +39942,97 @@
           }
         ],
         "summary": "Approve a campaign someone else sent for approval (it becomes scheduled)",
+        "tags": [
+          "marketing"
+        ]
+      }
+    },
+    "/api/v1/marketing/campaigns/{campaign_id}/consent-check": {
+      "get": {
+        "operationId": "check_consent_api_v1_marketing_campaigns__campaign_id__consent_check_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentCheck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Authenticated, but not allowed to do this."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found - or not visible to you (the API does not distinguish)."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request data is invalid."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Who the campaign would reach today, and why others are left out (nothing is sent)",
         "tags": [
           "marketing"
         ]

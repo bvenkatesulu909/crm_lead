@@ -168,6 +168,49 @@ class SegmentPage(BaseModel):
     offset: int
 
 
+class CampaignReportMembers(BaseModel):
+    total: int
+    by_status: dict[str, int]
+    added_via: dict[str, int]
+    skip_reasons: dict[str, int]
+
+
+class CampaignReport(BaseModel):
+    """Numbers only. A rate is null while nothing has been sent."""
+
+    campaign_id: uuid.UUID
+    name: str
+    status: str
+    start_date: date | None
+    end_date: date | None
+    submitted_by: uuid.UUID | None
+    submitted_at: datetime | None
+    approved_by: uuid.UUID | None
+    approved_at: datetime | None
+    members: CampaignReportMembers
+    messages: dict[str, int]
+    outcomes: dict[str, int]
+    rates: dict[str, float | None]
+
+
+class CampaignReportRow(BaseModel):
+    campaign_id: uuid.UUID
+    name: str
+    status: str
+    members: int
+    sent: int
+    delivered: int
+    bounced: int
+    unsubscribed: int
+
+
+class CampaignReportPage(BaseModel):
+    items: list[CampaignReportRow]
+    total: int
+    limit: int
+    offset: int
+
+
 class CampaignMessagePreview(BaseModel):
     subject: str
     body: str

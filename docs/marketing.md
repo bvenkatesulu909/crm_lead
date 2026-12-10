@@ -387,6 +387,18 @@ matching contact (fine for thousands, not for millions). Converting a lead copie
 contact but **not into the consent history**, so such a contact counts as `consent_unknown` (and would not be
 sent to); to be fixed separately.
 
+## MKT-307: campaign figures (2026-12-08)
+
+`GET /api/v1/marketing/campaigns/{id}/report`: status and dates, who sent it for approval and who approved,
+members (by status, by how they were added, by skip reason), messages by status, how many were sent,
+delivered, bounced, unsubscribed and complained (each person once, however often a provider repeats an
+event), and delivery / bounce / unsubscribe percentages. `GET /api/v1/marketing/report` lists the main
+figures per campaign, archived ones left out. Numbers only; managers and administrators.
+
+**Today these are mostly zero:** nothing sends e-mail yet. A percentage is `null`, not 0, until something
+was sent. Opens and clicks are not tracked (ADR 0043). Lead results are not reported because nothing yet
+records which campaign brought a lead in. No CSV, charts or screens.
+
 ## Not in Sprint 1
 
 Sending anything, templates (they will come from the Communication Center, ADR 0012),

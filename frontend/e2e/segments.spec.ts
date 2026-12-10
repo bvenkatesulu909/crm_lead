@@ -188,3 +188,35 @@ test("a manager builds, counts, edits and archives an audience", async ({
     manager.getByText(/archived segment can no longer be changed/),
   ).toBeVisible();
 });
+
+test("editing a segment keeps its company conditions", async ({ browser }) => {
+  test.setTimeout(180_000);
+  const name = uniqueName("E2E company segment ");
+  const manager = await signedIn(
+    browser,
+    USERS.manager,
+    "/marketing/segments/new",
+  );
+  await manager.getByLabel("Name").fill(name);
+  await manager.getByRole("checkbox", { name: "Enterprise" }).check();
+  await manager.getByLabel("Company city").fill("Guntur");
+  await manager.getByRole("button", { name: "Save segment" }).click();
+  await expect(manager.getByRole("status")).toContainText(
+    "The segment was saved.",
+  );
+  const address = new URL(manager.url()).pathname;
+
+  // Rename only: both conditions must still be there afterwards.
+  await manager.goto(`${address}/edit`);
+  await expect(
+    manager.getByRole("checkbox", { name: "Enterprise" }),
+  ).toBeChecked();
+  await expect(manager.getByLabel("Company city")).toHaveValue("guntur");
+  await manager.getByLabel("Name").fill(`${name} v2`);
+  await manager.getByRole("button", { name: "Save changes" }).click();
+  await expect(manager.getByRole("status")).toContainText(
+    "Your changes were saved.",
+  );
+  await expect(manager.getByText("Company city: guntur")).toBeVisible();
+  await expect(manager.getByText("Customer segment: enterprise")).toBeVisible();
+});

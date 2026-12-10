@@ -10,10 +10,13 @@ import {
 import { DialogField } from "@/components/action-dialog";
 import { AudienceSummary } from "@/components/segment-views";
 import { ErrorAlert, buttonClass } from "@/components/ui";
-import { LANGUAGES } from "@/lib/customer-data";
+import { SEGMENTS } from "@/lib/api-types";
+import { LANGUAGES, SEGMENT_LABELS } from "@/lib/customer-data";
 import type { FormState } from "@/lib/form-state";
 import {
+  COMPANY_TEXT_FIELDS,
   HAS_ACCOUNT_CHOICES,
+  MAX_COMPANY_VALUES,
   MAX_LANGUAGES,
   formValuesOf,
   type Segment,
@@ -23,7 +26,7 @@ export type OwnerOption = { id: string; name: string };
 
 /**
  * Create or edit a segment. The conditions are a fixed list (languages, owner, primary contacts,
- * account) - there is nothing to type that could reach another field. "Count who this reaches"
+ * account, company) - there is nothing to type that could reach another field. "Count who this reaches"
  * asks the API for numbers without saving; it is a button handler, not a form action, so the
  * typed values are never reset. The API checks everything again.
  */
@@ -63,6 +66,11 @@ export function SegmentForm({
     v.primary_only !== undefined
       ? v.primary_only === "on"
       : (base?.primary_only ?? false);
+
+  const chosenSegments =
+    v.account_segments !== undefined
+      ? v.account_segments.split(",").filter(Boolean)
+      : (base?.account_segments ?? []);
 
   function countAudience() {
     if (!formRef.current) return;
@@ -150,6 +158,34 @@ export function SegmentForm({
             <span className="block text-slate-600">Only the main contact of each account.</span>
           </span>
         </label>
+
+        <fieldset className="space-y-5 border-t border-slate-200 pt-4">
+          <legend className="text-sm font-medium text-slate-700">
+            Their company <span className="font-normal text-slate-500">(optional, up to {MAX_COMPANY_VALUES} values each)</span>
+          </legend>
+          <fieldset>
+            <legend className="text-sm text-slate-700">Customer segment</legend>
+            <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {SEGMENTS.map((value) => (
+                <label key={value} className="flex items-center gap-2 text-sm text-slate-800">
+                  <input type="checkbox" name="account_segments" value={value} defaultChecked={chosenSegments.includes(value)} className="size-4 rounded border-slate-300" />
+                  {SEGMENT_LABELS[value]}
+                </label>
+              ))}
+            </div>
+            {e.account_segments && <p className="mt-1 text-sm text-red-700">{e.account_segments}</p>}
+          </fieldset>
+          <div className="grid gap-5 sm:grid-cols-2">
+            <DialogField id="segment-countries" label="Company country" optional error={e.countries} hint="Two-letter codes, e.g. IN, NL">
+              {(p) => <input name="countries" defaultValue={text("countries", base?.countries)} {...p} />}
+            </DialogField>
+            {COMPANY_TEXT_FIELDS.map(([key, label]) => (
+              <DialogField key={key} id={`segment-${key}`} label={label} optional error={e[key]} hint="One per line">
+                {(p) => <textarea name={key} rows={3} defaultValue={text(key, base?.[key])} {...p} />}
+              </DialogField>
+            ))}
+          </div>
+        </fieldset>
       </fieldset>
 
       <div className="space-y-3 rounded-md bg-slate-50 p-4">

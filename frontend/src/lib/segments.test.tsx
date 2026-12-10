@@ -53,6 +53,7 @@ const COUNTS: AudienceCounts = {
   no_email: 2,
   consent_unknown: 1,
   consent_withdrawn: 1,
+  suppressed: 0,
 };
 
 function segment(changes: Partial<Segment> = {}): Segment {
@@ -212,8 +213,13 @@ describe("conditionsFromForm", () => {
       owner_id: OWNER,
       primary_only: true,
       has_account: "no",
+      countries: "",
+      regions: "",
+      cities: "",
+      industries: "",
+      account_segments: [],
     });
-    expect(formValuesOf({})).toEqual({
+    expect(formValuesOf({})).toMatchObject({
       languages: [],
       owner_id: "",
       primary_only: false,
@@ -236,6 +242,7 @@ describe("leftOut", () => {
         no_email: 0,
         consent_unknown: 0,
         consent_withdrawn: 0,
+        suppressed: 0,
       }),
     ).toEqual([]);
     expect(
@@ -494,6 +501,7 @@ describe("AudienceSummary", () => {
           no_email: 0,
           consent_unknown: 0,
           consent_withdrawn: 0,
+          suppressed: 0,
         }}
       />,
     );
@@ -873,5 +881,107 @@ describe("the Marketing dashboard", () => {
     render(await MarketingPage());
     expect(screen.queryByText("Audience segments")).toBeNull();
     expect(screen.queryByRole("link", { name: "Open segments" })).toBeNull();
+  });
+});
+
+// --- company conditions ----------------------------------------------------------------------
+
+const COMPANY = {
+  countries: ["IN", "NL"],
+  regions: ["andhra pradesh"],
+  cities: ["guntur", "vijayawada"],
+  industries: ["it, software and services"],
+  account_segments: ["enterprise", "mid_market"],
+};
+
+describe("company conditions", () => {
+  it("are read from the form: countries in capitals, one value per line", () => {
+    const { conditions, errors } = conditionsFromForm(
+      form([
+        ["countries", "in, nl"],
+        ["regions", "andhra pradesh"],
+        ["cities", " guntur \r\n\r\nvijayawada\nGuntur"],
+        ["industries", "it, software and services"],
+        ["account_segments", "mid_market"],
+        ["account_segments", "enterprise"],
+      ]),
+    );
+    expect(errors).toEqual({});
+    expect(conditions).toEqual(COMPANY);
+  });
+
+  it.each([
+    ["countries", "India"],
+    ["cities", "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk"],
+    ["industries", "x".repeat(101)],
+    ["account_segments", "everyone"],
+  ])("refuses a bad %s", (key, value) => {
+    expect(
+      Object.keys(conditionsFromForm(form([[key, value]])).errors),
+    ).toEqual([key]);
+  });
+
+  it("cannot be used for people without a company", () => {
+    const { errors } = conditionsFromForm(
+      form([
+        ["has_account", "no"],
+        ["cities", "guntur"],
+      ]),
+    );
+    expect(Object.keys(errors)).toEqual(["has_account"]);
+  });
+
+  it("editing and saving without a change keeps every one of them", async () => {
+    getMe.mockResolvedValue(MANAGER);
+    const saved = segment({ conditions: COMPANY });
+    serve({ "/marketing/segments/": saved, "/users": USERS });
+    render(await EditSegmentPage(withId(ID)));
+    // A refused save: the request is what matters, and nothing redirects.
+    apiFetch.mockRejectedValue(apiError(409, "version_conflict"));
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    const patch = apiFetch.mock.calls.find((c) => c[1]?.method === "PATCH");
+    expect(patch).toBeDefined();
+    expect(JSON.parse(patch![1].body).conditions).toEqual(COMPANY);
+  });
+
+  it("a refused save keeps what was typed in them", async () => {
+    apiFetch.mockRejectedValue(apiError(409, "segment_name_taken"));
+    const state = await createSegment(
+      initialFormState,
+      form([
+        ["name", "A"],
+        ["cities", "Guntur\nVijayawada"],
+        ["account_segments", "enterprise"],
+      ]),
+    );
+    expect(state.values).toMatchObject({
+      cities: "Guntur\nVijayawada",
+      account_segments: "enterprise",
+    });
+  });
+
+  it("a condition the form does not know blocks editing instead of being dropped", async () => {
+    getMe.mockResolvedValue(MANAGER);
+    const saved = segment({
+      conditions: { lead_source: "web" } as unknown as Segment["conditions"],
+    });
+    serve({ "/marketing/segments/": saved, "/users": USERS });
+    render(await EditSegmentPage(withId(ID)));
+    expect(screen.getByText(/cannot be edited on this screen/)).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Save changes" }),
+    ).not.toBeInTheDocument();
+  });
+});
+
+describe("suppressed people", () => {
+  it("are listed as left out, in singular and plural", () => {
+    expect(leftOut({ ...COUNTS, suppressed: 2 }).map((r) => r.key)).toContain(
+      "suppressed",
+    );
+    render(<AudienceSummary counts={{ ...COUNTS, suppressed: 1 }} />);
+    expect(
+      screen.getByText(/1 is on the do-not-e-mail list/),
+    ).toBeInTheDocument();
   });
 });

@@ -399,6 +399,27 @@ figures per campaign, archived ones left out. Numbers only; managers and adminis
 was sent. Opens and clicks are not tracked (ADR 0043). Lead results are not reported because nothing yet
 records which campaign brought a lead in. No CSV, charts or screens.
 
+## MKT-308: Sprint 3 security tests (2026-12-09)
+
+Tests only: no endpoint, schema or behaviour changed. Six files under `backend/tests/db/`:
+
+| File | What it proves |
+|---|---|
+| `test_marketing_security_matrix.py` | A table of every `/api/v1/marketing` operation and who may call it. Each is called as admin, both managers, an agent, support, a customer, another organisation's admin and nobody; below the group is 403, nobody is 401. A second test fails when a marketing route is not in the table, so a new endpoint needs a decision about who may use it. |
+| `test_marketing_tenant_isolation.py` | Beta's campaign, segment, members, report, consent check and message preview are all 404 for alpha (and the reverse); a campaign cannot use another organisation's segment; a member must belong to the campaign's organisation; lists, the report and the dashboard counts hold nothing foreign. |
+| `test_marketing_rls_app_role.py` | Seen as the real `crm_app` role (no superuser, no bypass): another organisation or no tenant sees none of what the API stored, a forged `tenant_id` on an insert is refused, nothing in the marketing tables can be deleted (delivery events only after 365 days, shown in the schema tests). |
+| `test_marketing_input_tampering.py` | Every write body refuses organisation, creator, sender, approver, status, version, approval time and the frozen message words; the status route cannot skip the approval; oversized and malformed input and odd segment conditions are stopped; text with SQL in it is only text. |
+| `test_marketing_no_leaks.py` | No marketing read returns an e-mail address or phone number; agents never learn a campaign's audience, template, sender, approver or rejection note. |
+| `test_marketing_consent_rules.py` | Silence, a withdrawn answer and a missing address never count as a yes, a changed answer changes who can be e-mailed, being found twice cannot add up to consent, and the figures always add up. |
+
+Checked by breaking things on purpose: opening the segment routes to a read-only role, letting a
+campaign body carry unknown fields, putting an address in the consent check's answer, and making
+silence count as consent in both consent checks. Each break made tests fail. (Breaking only the
+record check was not caught because the ledger check is a second wall behind it.)
+
+**Not covered:** nothing sends e-mail yet, so sending, provider callbacks and the worker are not
+tested here; screens are not tested here either.
+
 ## Not in Sprint 1
 
 Sending anything, templates (they will come from the Communication Center, ADR 0012),

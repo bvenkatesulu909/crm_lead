@@ -420,6 +420,13 @@ record check was not caught because the ledger check is a second wall behind it.
 **Not covered:** nothing sends e-mail yet, so sending, provider callbacks and the worker are not
 tested here; screens are not tested here either.
 
+## Segment screens: company conditions (2026-12-10)
+
+The form now holds the five company conditions (customer segment, country, region, city, industry;
+region, city and industry one value per line) and shows suppressed people as left out. Before this,
+saving an edit dropped them and reached more people. A segment holding a condition the screen does
+not know cannot be edited there at all.
+
 ## Not in Sprint 1
 
 Sending anything, templates (they will come from the Communication Center, ADR 0012),

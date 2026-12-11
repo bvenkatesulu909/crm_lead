@@ -8,7 +8,7 @@ import { ApiError } from "@/lib/api-error";
 import type { DirectoryUser } from "@/lib/api-types";
 import { initialFormState } from "@/lib/form-state";
 import { canWriteMarketing } from "@/lib/permissions";
-import type { Segment } from "@/lib/segments";
+import { unknownConditions, type Segment } from "@/lib/segments";
 import { apiFetch, getMe } from "@/lib/server/api";
 
 import { updateSegment } from "../../actions";
@@ -41,6 +41,24 @@ export default async function EditSegmentPage({
     return (
       <Card className="max-w-2xl p-6 text-sm text-slate-700">
         <p>An archived segment can no longer be changed.</p>
+        <p className="mt-3">
+          <Link
+            href={`/marketing/segments/${segment.id}`}
+            className="text-brand-700 hover:underline"
+          >
+            Back to the segment
+          </Link>
+        </p>
+      </Card>
+    );
+  // Saving would drop a condition this screen does not know, and reach more people.
+  if (unknownConditions(segment.conditions).length > 0)
+    return (
+      <Card className="max-w-2xl p-6 text-sm text-slate-700">
+        <p>
+          This segment uses a condition that cannot be edited on this screen.
+          Saving it here would remove that condition and reach more people.
+        </p>
         <p className="mt-3">
           <Link
             href={`/marketing/segments/${segment.id}`}

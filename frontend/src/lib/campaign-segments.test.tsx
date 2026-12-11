@@ -82,6 +82,7 @@ function segment(changes: Partial<Segment> = {}): Segment {
       no_email: 2,
       consent_unknown: 1,
       consent_withdrawn: 1,
+      suppressed: 0,
     },
     ...changes,
   };

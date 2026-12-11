@@ -39,7 +39,9 @@ export function AudienceSummary({
             {left.map((row) => (
               <li key={row.key}>
                 {row.count}{" "}
-                {row.count === 1 ? row.text.replace("have ", "has ") : row.text}
+                {row.count === 1
+                  ? row.text.replace(/^have /, "has ").replace(/^are /, "is ")
+                  : row.text}
               </li>
             ))}
           </ul>

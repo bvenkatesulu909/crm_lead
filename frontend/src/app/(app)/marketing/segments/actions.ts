@@ -16,7 +16,7 @@ import { apiFetch } from "@/lib/server/api";
  * Segment Server Actions. IDs and versions from the browser are untrusted: the API checks who may
  * do this, the version and every condition. They send only the documented fields - never an
  * organisation or a creator - and the conditions come from `conditionsFromForm`, which can only
- * build the four documented keys.
+ * build the documented keys.
  */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const segmentPath = (id: string) => {
@@ -37,6 +37,11 @@ function typed(formData: FormData): Record<string, string> {
     owner_id: String(formData.get("owner_id") ?? ""),
     primary_only: formData.get("primary_only") === "on" ? "on" : "",
     has_account: String(formData.get("has_account") ?? ""),
+    countries: String(formData.get("countries") ?? ""),
+    regions: String(formData.get("regions") ?? ""),
+    cities: String(formData.get("cities") ?? ""),
+    industries: String(formData.get("industries") ?? ""),
+    account_segments: formData.getAll("account_segments").map(String).join(","),
   };
 }
 

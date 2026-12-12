@@ -1,6 +1,6 @@
 # Sprint 3 report: marketing campaign management (backend)
 
-Written 2026-12-10. Detail for each task is in [marketing.md](marketing.md).
+Written 2026-12-10, updated 2026-12-12. Detail for each task is in [marketing.md](marketing.md).
 
 ## 1. Where it stands
 
@@ -13,8 +13,9 @@ Written 2026-12-10. Detail for each task is in [marketing.md](marketing.md).
 | MKT-305 | Keep the approved words, preview the message | Merged (250) |
 | MKT-306 | One consent rule everywhere | Merged (251) |
 | fix | Converting a lead lost the consent history | Merged (252) |
-| MKT-307 | Campaign figures | **Pull request 253 open**; its checks passed |
-| MKT-308 | Security tests | **Pull request 254 open** (draft, on top of 253); its backend check was still running when this was written |
+| MKT-307 | Campaign figures | Merged (253) |
+| MKT-308 | Security tests | Merged (254) |
+| fix | Segment screens: editing could drop company filters and widen the audience | Merged (255) |
 
 **Nothing sends e-mail.** The staging server has none of Sprint 3.
 
@@ -107,7 +108,7 @@ belong together by database keys. This is tested through the API and as the real
 | MKT-308 security (six files) plus the API contract | 117 passed |
 
 These are local runs on private test databases. The full backend suite runs in CI on each pull request;
-it passed on every merged one and on 253. For 254, see section 1.
+it passed on every merged one, including 253, 254 and 255.
 
 Protections were broken on purpose in several tasks to show the tests notice. For MKT-308 the four breaks
 were all caught; breaking only one of the two consent checks was not, because the other still held.
@@ -117,8 +118,10 @@ failed with a server error; converting a lead lost the consent history.
 
 ## 6. Limitations
 
-- **Segment screens** do not know the new company filters or the `suppressed` reason. Editing such a
-  segment on screen would drop the filters and **widen the audience**. Fix this before anyone uses them.
+- **Segment screens** (fixed in 255): the form now has the company filters, the counts show the
+  `suppressed` reason, and a segment with a condition the screen does not know cannot be edited there.
+  Checked with unit tests and, on 2026-12-12, two Playwright journeys in a real browser (both pass; the
+  older one failed once on its first run and passed on re-run). The styled look of the form was not checked.
 - No postal address is stored; a preview shows a placeholder. Sending needs a real one.
 - A template is optional when submitting, and no screen can pick one. Campaigns approved before
   migration 0095 have no saved copy.
@@ -131,16 +134,15 @@ failed with a server error; converting a lead lost the consent history.
 
 ## 7. Remaining tasks to close Sprint 3
 
-1. Merge 253, point 254 at `main`, merge it.
-2. Update the status section of `CLAUDE.md` for Sprint 3.
-3. Decide whether to put Sprint 3 on staging. It adds migration 0095, and the server also needs any
+1. Update the status section of `CLAUDE.md` for Sprint 3.
+2. Decide whether to put Sprint 3 on staging. It adds migrations up to 0095, and the server also needs any
    earlier marketing migrations it does not have yet.
 
 ## 8. Proposed Sprint 4 backlog (needs your approval)
 
 | Order | Item |
 |---|---|
-| 1 | Segment screens: new filters and the `suppressed` reason |
+| 1 | ~~Segment screens: new filters and the `suppressed` reason~~ (done, 255) |
 | 2 | Postal address setting; require a template at submission, with a picker |
 | 3 | Queue messages from members and the segment at start, re-checking consent for each |
 | 4 | Sending worker to the local test inbox (Mailpit) only, with limits, quiet hours, pause and cancel |

@@ -54,6 +54,9 @@ function campaign(changes: Partial<Campaign> = {}): Campaign {
     segment_id: SEG,
     segment_name: "Dutch speakers",
     segment_archived: false,
+    template_id: null,
+    template_name: null,
+    template_inactive: false,
     version: 4,
     created_at: "2026-12-01T09:00:00Z",
     updated_at: "2026-12-02T09:00:00Z",
@@ -121,11 +124,15 @@ function apiError(status: number, code: string) {
 function serve(routes: Record<string, unknown>) {
   apiFetch.mockImplementation(async (path: string) => {
     // Longest matching prefix wins, so "/marketing/segments/<id>" is not "/marketing/segments".
-    const key = Object.keys(routes)
+    const all: Record<string, unknown> = {
+      "/communications/templates": [],
+      ...routes,
+    };
+    const key = Object.keys(all)
       .filter((k) => path.startsWith(k))
       .sort((a, b) => b.length - a.length)[0];
     if (key === undefined) throw new Error(`unexpected API call ${path}`);
-    const value = routes[key];
+    const value = all[key];
     if (value instanceof Error) throw value;
     return value;
   });
@@ -151,6 +158,7 @@ describe("the audience in the form rules", () => {
     name: "Diwali",
     description: "",
     channel: "email",
+    template_id: "",
     start_date: "",
     end_date: "",
   };
@@ -263,6 +271,7 @@ describe("the audience choice in the form", () => {
   ) =>
     render(
       <CampaignForm
+        templates={[]}
         action={async (s) => s}
         initialState={initialFormState}
         campaign={c}
@@ -419,7 +428,8 @@ describe("the campaign page", () => {
     expect(
       screen.getByRole("link", { name: "Choose a segment" }),
     ).toHaveAttribute("href", `/marketing/campaigns/${ID}/edit`);
-    expect(apiFetch).toHaveBeenCalledTimes(1); // no segment request without a segment
+    const asked = apiFetch.mock.calls.map((c) => String(c[0]));
+    expect(asked.some((path) => path.includes("/segments"))).toBe(false);
     unmount();
     serve({
       "/marketing/campaigns/": campaign({

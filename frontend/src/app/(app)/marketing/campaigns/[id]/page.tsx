@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 
 import { CampaignActions } from "@/components/campaign-actions";
 import { CampaignApproval } from "@/components/campaign-approval";
+import { CampaignMessageCard } from "@/components/campaign-message-card";
 import { CampaignStatusBadge } from "@/components/campaign-view";
 import { AudienceSummary } from "@/components/segment-views";
 import { Card, Forbidden, SuccessAlert } from "@/components/ui";
@@ -17,6 +18,8 @@ import {
   channelLabel,
   isEditable,
   type Campaign,
+  type CampaignFigures,
+  type CampaignMessagePreview,
   type CampaignStatus,
 } from "@/lib/marketing";
 import {
@@ -90,6 +93,19 @@ export default async function CampaignPage({
           `/marketing/segments/${campaign.segment_id}`,
         ).catch(() => null)
       : null;
+  // A copy taken at approval can be shown even if the template changed since.
+  const preview =
+    can.write && campaign.template_id
+      ? await apiFetch<CampaignMessagePreview>(
+          `/marketing/campaigns/${campaign.id}/message-preview`,
+        ).catch(() => null)
+      : null;
+  // How many people were added by hand. The page works without it.
+  const figures = can.write
+    ? await apiFetch<CampaignFigures>(
+        `/marketing/campaigns/${campaign.id}/report`,
+      ).catch(() => null)
+    : null;
   const decide = canDecide(campaign, me, canApproveMarketing(me));
   const sentByMe =
     campaign.status === "pending_approval" &&
@@ -202,8 +218,17 @@ export default async function CampaignPage({
                 )}
               </p>
             )}
+            <p className="mt-4 border-t border-slate-100 pt-3 text-sm text-slate-700">
+              {figures?.members && (
+                <span className="mr-2">
+                  People added by hand: {figures.members.total - (figures.members.by_status.removed ?? 0)}.
+                </span>
+              )}
+              <Link href={`/marketing/campaigns/${campaign.id}/audience`} className="font-medium text-brand-700 hover:underline">Manage audience</Link>
+            </p>
           </Card>
         )}
+        {can.write && <CampaignMessageCard campaign={campaign} preview={preview} />}
       </div>
     </>
   ); // prettier-ignore

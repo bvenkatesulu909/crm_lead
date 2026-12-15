@@ -427,6 +427,34 @@ region, city and industry one value per line) and shows suppressed people as lef
 saving an edit dropped them and reached more people. A segment holding a condition the screen does
 not know cannot be edited there at all.
 
+## MKT-401: the screens for Sprint 3 (Sprint 4, 2026-12-14)
+
+Screens only: no backend, database or sending change.
+
+| Where | What is new |
+|---|---|
+| Create / edit campaign | An **E-mail template** picker (active templates; a deactivated one already attached stays, marked "inactive") |
+| Campaign page | **E-mail message** card (the API's preview with sample values, as plain text), people added by hand, **Manage audience** link |
+| `/marketing/campaigns/{id}/audience` | Search contacts or leads, tick and add, list and remove members, and **Who could be e-mailed today** (the API's consent check). Managers and administrators only; read-only unless the campaign is a draft or scheduled |
+| Marketing dashboard | **All campaigns** total (includes archived) and a link to the e-mail templates |
+| E-mail template page | A preview of the saved version with sample values |
+
+A tick list never says somebody is eligible: it repeats what the record says, and only the consent
+check decides. Adding or removing people on a scheduled campaign sends it back to draft.
+
+**Gaps in the API** (not worked around):
+
+1. A segment or a filtered result cannot be added as members in one step.
+2. Eligibility is not known before adding somebody, or per member row.
+3. The member list has no search.
+4. Removing a member does not exclude them if the campaign's segment also finds them.
+5. Templates can only be deactivated, not archived or deleted; the list has no search or paging.
+6. A campaign can be sent for approval without a template (the screen only warns).
+
+Tests: `src/lib/campaign-audience.test.tsx`, `e2e/campaign-audience.spec.ts`.
+
+Test results (run 2026-12-15): Vitest 1480 passed (72 files); typecheck, ESLint and Prettier (changed files) clean; `next build --webpack` passed; Playwright `campaign-audience`, `marketing`, `campaign-segments`, `segments` and `communications` 10 passed against the built app (the development web server ran out of memory on this PC). Not run: the whole Playwright suite, the backend tests (no backend change), a look at the styled pages (a webpack build in a worktree has no Tailwind).
+
 ## Not in Sprint 1
 
 Sending anything, templates (they will come from the Communication Center, ADR 0012),

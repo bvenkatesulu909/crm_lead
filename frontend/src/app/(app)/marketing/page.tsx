@@ -23,6 +23,7 @@ import {
 } from "@/lib/marketing";
 import {
   canArchiveMarketing,
+  canManageEmailTemplates,
   canReadMarketing,
   canWriteMarketing,
 } from "@/lib/permissions";
@@ -77,7 +78,16 @@ export default async function MarketingPage() {
         }
       />
 
-      <section aria-label="Campaigns by status" className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      <section aria-label="Campaigns by status" className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {manager && (
+          <Card className="p-4">
+            <Link href="/marketing/campaigns" className="block rounded-md focus-visible:outline-2 focus-visible:outline-brand-600">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">All campaigns</p>
+              <p className="mt-1 text-3xl font-semibold text-slate-900">{summary.total}</p>
+              <p className="mt-1 text-xs text-slate-600">Every state, archived ones included.</p>
+            </Link>
+          </Card>
+        )}
         {tiles.map((status) => (
           <Card key={status} className="p-4">
             <Link
@@ -170,6 +180,19 @@ export default async function MarketingPage() {
                 </p>
               </div>
               <ButtonLink href="/marketing/segments" variant="secondary">Open segments</ButtonLink>
+            </div>
+          </Card>
+        )}
+        {canManageEmailTemplates(me) && (
+          <Card className="lg:col-span-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">E-mail templates</h2>
+                <p className="text-sm text-slate-600">
+                  The wording a campaign can use. The same templates are used for one-to-one e-mails.
+                </p>
+              </div>
+              <ButtonLink href="/communications/templates" variant="secondary">Open templates</ButtonLink>
             </div>
           </Card>
         )}

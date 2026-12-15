@@ -40,6 +40,20 @@ export type Campaign = {
   segment_id: string | null;
   segment_name: string | null;
   segment_archived: boolean;
+  /** The message text, hidden from sales agents in the same way. */
+  template_id: string | null;
+  template_name: string | null;
+  template_inactive: boolean;
+};
+
+/** The campaign's e-mail as the API fills it in (nothing is sent). */
+export type CampaignMessagePreview = {
+  subject: string;
+  body: string;
+  /** Placeholders that had no value and were left empty. */
+  missing: string[];
+  /** True: the words sent for approval. False: the template as it is now. */
+  frozen: boolean;
 };
 
 export type CampaignPage = {
@@ -263,3 +277,95 @@ export function campaignPeriod(
   if (end) return `Until ${format(end)}`;
   return "No dates set";
 }
+
+// --- Campaign audience (MKT-401) ------------------------------------------------------------
+
+export const MEMBER_STATUSES = [
+  "pending",
+  "sent",
+  "failed",
+  "skipped",
+  "removed",
+] as const;
+export type MemberStatus = (typeof MEMBER_STATUSES)[number];
+
+export const MEMBER_STATUS_LABELS: Record<MemberStatus, string> = {
+  pending: "Waiting",
+  sent: "Sent",
+  failed: "Failed",
+  skipped: "Left out",
+  removed: "Removed",
+};
+
+/** A member may be taken out in these states (the API checks again). */
+export const isRemovable = (status: MemberStatus) =>
+  status === "pending" || status === "skipped" || status === "failed";
+
+/** People can be added or removed only before the campaign runs (the API checks again). */
+export const isAudienceEditable = (status: CampaignStatus) =>
+  status === "draft" || status === "scheduled";
+
+export type CampaignMember = {
+  id: string;
+  campaign_id: string;
+  contact_id: string | null;
+  lead_id: string | null;
+  /** Empty when the record can no longer be read. */
+  name: string | null;
+  status: MemberStatus;
+  added_via: "segment" | "manual" | "lead_capture";
+  skip_reason: string | null;
+  created_at: string;
+};
+
+export type CampaignMemberPage = {
+  items: CampaignMember[];
+  total: number;
+  limit: number;
+  offset: number;
+};
+
+/** Why the API would not write to somebody. An unknown code is shown as it is. */
+const REASON_LABELS: Record<string, string> = {
+  no_record: "Record not available",
+  no_email: "No e-mail address",
+  consent_unknown: "No consent recorded",
+  consent_withdrawn: "Consent withdrawn",
+  suppressed: "On the blocked list",
+  bounced: "E-mail bounced",
+};
+export const reasonLabel = (code: string) => REASON_LABELS[code] ?? code;
+
+/**
+ * What the person's own record says, shown before they are added. It is NOT a decision on
+ * whether they can be e-mailed: only the API's consent check decides that.
+ */
+export function recordConsentText(
+  email: string | null,
+  consent: string | undefined,
+): string {
+  if (!email) return "No e-mail address";
+  if (consent === "granted") return "Record says: agreed to e-mail";
+  if (consent === "withdrawn") return "Record says: consent withdrawn";
+  return "No consent recorded";
+}
+
+export type ConsentCheck = {
+  total: number;
+  reachable: number;
+  reasons: Record<string, number>;
+  items: {
+    contact_id: string | null;
+    lead_id: string | null;
+    name: string | null;
+    reachable: boolean;
+    reason: string | null;
+  }[];
+  limit: number;
+  offset: number;
+};
+
+/** The part of the campaign's figures this screen uses. */
+export type CampaignFigures = {
+  members: { total: number; by_status: Partial<Record<MemberStatus, number>> };
+};

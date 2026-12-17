@@ -223,3 +223,27 @@ def test_smtp_failures_are_temporary_or_permanent(
     fake_smtp.error = error
     with pytest.raises(expected):
         SmtpMailer(make_settings()).send(a_mail())
+
+
+def test_a_long_unsubscribe_header_stays_plain_text() -> None:
+    # A signed unsubscribe link is long and has no spaces. Python used to wrap such a value
+    # as a MIME "encoded word", which mail programs do not decode in this header - the
+    # one-click unsubscribe button would then not work.
+    url = "http://example.test/api/v1/public/unsubscribe/" + "a" * 300
+    message = build_message(
+        Mail(
+            to=("a@example.test",),
+            subject="Hi",
+            text="x",
+            headers=(
+                ("List-Unsubscribe", f"<{url}>"),
+                ("List-Unsubscribe-Post", "List-Unsubscribe=One-Click"),
+            ),
+        ),
+        "crm@example.test",
+    )
+    wire = message.as_bytes().decode("ascii").replace("\r\n", "\n")
+    head = wire.split("\n\n", 1)[0].replace("\n ", "").replace("\n\t", "")
+    line = next(x for x in head.split("\n") if x.startswith("List-Unsubscribe:"))
+    assert "=?" not in line
+    assert line.removeprefix("List-Unsubscribe:").strip() == f"<{url}>"

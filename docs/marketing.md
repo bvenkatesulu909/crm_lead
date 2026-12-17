@@ -427,6 +427,121 @@ region, city and industry one value per line) and shows suppressed people as lef
 saving an edit dropped them and reached more people. A segment holding a condition the screen does
 not know cannot be edited there at all.
 
+## MKT-401: the screens for Sprint 3 (Sprint 4, 2026-12-14)
+
+Screens only: no backend, database or sending change.
+
+| Where | What is new |
+|---|---|
+| Create / edit campaign | An **E-mail template** picker (active templates; a deactivated one already attached stays, marked "inactive") |
+| Campaign page | **E-mail message** card (the API's preview with sample values, as plain text), people added by hand, **Manage audience** link |
+| `/marketing/campaigns/{id}/audience` | Search contacts or leads, tick and add, list and remove members, and **Who could be e-mailed today** (the API's consent check). Managers and administrators only; read-only unless the campaign is a draft or scheduled |
+| Marketing dashboard | **All campaigns** total (includes archived) and a link to the e-mail templates |
+| E-mail template page | A preview of the saved version with sample values |
+
+A tick list never says somebody is eligible: it repeats what the record says, and only the consent
+check decides. Adding or removing people on a scheduled campaign sends it back to draft.
+
+**Gaps in the API** (not worked around):
+
+1. A segment or a filtered result cannot be added as members in one step.
+2. Eligibility is not known before adding somebody, or per member row.
+3. The member list has no search.
+4. Removing a member does not exclude them if the campaign's segment also finds them.
+5. Templates can only be deactivated, not archived or deleted; the list has no search or paging.
+6. A campaign can be sent for approval without a template (the screen only warns).
+
+Tests: `src/lib/campaign-audience.test.tsx`, `e2e/campaign-audience.spec.ts`.
+
+Test results (run 2026-12-15): Vitest 1480 passed (72 files); typecheck, ESLint and Prettier (changed files) clean; `next build --webpack` passed; Playwright `campaign-audience`, `marketing`, `campaign-segments`, `segments` and `communications` 10 passed against the built app (the development web server ran out of memory on this PC). Not run: the whole Playwright suite, the backend tests (no backend change), a look at the styled pages (a webpack build in a worktree has no Tailwind).
+
+## Sprint 4, step 1: sender address and a template at submission (2026-12-15)
+
+The owner chose "option A" for Sprint 4: sending to the local test inbox (Mailpit) only, never to a real
+provider. Nothing is sent in this step. It prepares two things the sending step needs.
+
+**1. The organisation's postal address.** Every marketing e-mail must end with the sender's postal
+address and the unsubscribe link (`sending_rules.with_footer` refuses to build a footer without an address).
+- One new table `marketing_settings` (migration 0096): one row per organisation, forced row-level security,
+  the application role cannot delete it, a database check on the length (10 to 500 characters).
+- `GET /api/v1/marketing/settings`: people who run campaigns (`marketing:write`) read it; `PUT` changes it:
+  tenant administrators only (new permission `marketing:settings:manage`). The body holds the address and
+  the version the person saw (a stale version is a 409); the organisation and the person come from the token.
+- The address is cleaned: lines joined with commas, no hidden characters, no web or e-mail address, at least
+  one letter and one digit. Saving the same text again is refused. The audit entry says only that it changed,
+  never what it says.
+- The campaign message preview now prints the saved address in the footer (before: a placeholder).
+- Screen: Marketing -> **Sender address** (`/marketing/settings`). Managers read it, administrators edit it.
+
+**2. A template is required to send a campaign for approval.** The words are copied at that step, so a
+campaign without a template has nothing to approve: `POST /campaigns/{id}/submit` now answers 422
+`invalid_campaign` ("Choose an e-mail template before ..."). A draft can still be saved without one. The
+campaign form's template field says it is required before approval (the picker itself came with MKT-401).
+Campaigns approved earlier without a copy still show "no message" in the preview.
+
+Not done in this step: nothing checks the address when a campaign is sent for approval (the sending step
+refuses a campaign whose organisation has no address), no message is queued, no worker, no sending.
+
+Test results (run 2026-12-15): backend - new `test_marketing_settings.py` 31 passed; the other marketing database tests, the security matrix, the RLS guard, migrations, API contract and role tests passed (two old tests updated for the new rules); the non-database suite 3589 passed, 1 failed (`test_roles_are_replaced_not_added`, which needs a live Keycloak admin login and fails the same way on the main checkout); 8 of 9 deliberate breaks of the new rules were caught - the survivor (another organisation's row) is also stopped by row-level security, and breaking the router's permission alone is not noticed because the service refuses the same people (both together are caught); ruff, mypy and import-linter clean. Web - Vitest 1494 passed (14 new), typecheck, ESLint, Prettier and `next build --webpack` clean; Playwright `marketing-settings`, `marketing`, `campaign-segments`, `campaign-audience` all passed against the built app (several needed a rerun on their own after the PC ran out of memory). Not run: the whole backend and Playwright suites, a look at the styled page. Development database migrated to 0096.
+
+Tests: `tests/db/test_marketing_settings.py` (31), `src/lib/marketing-settings.test.tsx` (14),
+`e2e/marketing-settings.spec.ts`; the campaign journeys `marketing.spec.ts` and
+`campaign-segments.spec.ts` now choose a template.
+
+## Sprint 4, steps 2 to 4: starting a campaign and sending it to the local inbox (2026-12-15)
+
+Owner's option A: a campaign is only ever mailed to the **local test inbox (Mailpit)** on a developer's PC.
+A real mail provider is not connected, lead attribution is not built, and nothing here can send from the
+real server (see "The switch").
+
+**The switch.** `CRM_MARKETING_LOCAL_SENDING` (default off). The server refuses to start in production with
+it on. When it is on, sending also needs: a local mail server (`smtp_host` is this PC), the unsubscribe key
+(`CRM_UNSUBSCRIBE_SECRET`) and a saved sender address. These are checked when a campaign starts, when it is
+resumed and before every sending step, so changing a setting stops a running campaign (it is paused).
+With the switch **off** (every real server) the "Start now" step only moves the status to active, exactly as
+before: nothing is queued and nothing is sent. The campaign page says so in an amber note.
+
+**Starting (step 2).** "Start now" on an approved (scheduled) campaign, in one transaction:
+1. the segment's contacts are added as members (`added_via = segment`; someone already a member, even removed, stays as is);
+2. everyone is checked again (address, consent on the record, consent history, blocked list);
+3. each person who passes gets ONE stored message with their own words filled in, and a "queued" event;
+   the others are marked skipped with the reason (no address, no consent, said no or unsubscribed). A person
+   whose record has gone is marked failed;
+4. the campaign becomes active and the first sending job is queued.
+If nobody can be mailed, the start is refused (422 `no_reachable_recipients`) and nothing changes. Also refused:
+no sender address (422 `postal_address_missing`), more than `CRM_MARKETING_MAX_RECIPIENTS` people (2,000), a
+stale version (409). Only managers and administrators may start.
+
+**Sending (step 3).** The worker job `marketing.send_batch` is one limited step: at most
+`CRM_MARKETING_BATCH_SIZE` messages (50), never at night (India time 21:00 to 08:00, then it waits until 08:00),
+never above the hourly and daily allowance (`CRM_MARKETING_HOURLY_LIMIT` 200, `_DAILY_LIMIT` 1,000), then it
+asks for the next step after `CRM_MARKETING_BATCH_PAUSE_SECONDS` (30). Before each e-mail the person is checked
+**once more**: if they withdrew or unsubscribed after the start, their message is "suppressed", not sent.
+Each e-mail carries the stored words, a footer with the sender address and an unsubscribe link, and the
+one-click `List-Unsubscribe` / `List-Unsubscribe-Post` headers (RFC 8058). The footer and the signed link are
+added at the moment of sending, so the stored message has the words only.
+- Mail server down: the messages stay queued and the step is tried again in 5 minutes.
+- Refused by the mail server: that message fails with code `rejected`; the others go on.
+- Pause (status "paused") stops sending; "continue" queues the work again. Finishing a campaign early
+  ("completed") never sends what is still queued: those messages end as failed with `campaign_stopped`.
+- When nothing is left queued the campaign becomes completed. A step that gives up for good pauses the campaign.
+- Known limit: a crash between handing a mail to the server and saving the result could repeat at most one batch.
+
+**Screens (step 4).** The campaign page has a **Sending and results** card (managers and administrators):
+numbers of messages by state (waiting, sent, delivered, bounced, failed, left out at the last check), the reasons
+people got no message, and the amber note when this server does not send. The members and consent-check
+screens already existed (MKT-401, `/marketing/campaigns/{id}/audience`). `GET /marketing/campaigns/{id}/report`
+gained `sending_available` and `sending_note`.
+
+**What was not done / checked.** No real mail provider, no lead attribution, no delivery webhooks (a "sent" message
+stays "sent"). The Playwright journey `e2e/marketing-sending.spec.ts` (run with `E2E_MARKETING_SENDING=1`, the API
+started with the switch on and an unsubscribe key, the worker given the same key) mails a real e-mail into the local
+inbox and checks the footer and both unsubscribe headers. It found a real fault: Python wrapped the long signed
+`List-Unsubscribe` value as a MIME "encoded word", which mail programs do not decode, so the one-click button would not
+have worked; `app/core/mail.py` now allows lines up to the RFC limit of 998 characters (test added).
+
+Tests: `tests/db/test_marketing_sending.py` (20), `src/lib/campaign-results.test.tsx` (8).
+
 ## Not in Sprint 1
 
 Sending anything, templates (they will come from the Communication Center, ADR 0012),

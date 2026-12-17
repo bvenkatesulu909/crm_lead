@@ -41,6 +41,14 @@ export const campaignSchema = z
         "Choose a segment from the list.",
       )
       .transform((v) => (v === "" ? null : v)),
+    template_id: z
+      .string()
+      .trim()
+      .refine(
+        (v) => v === "" || UUID.test(v),
+        "Choose a template from the list.",
+      )
+      .transform((v) => (v === "" ? null : v)),
     start_date: optionalDate("Enter the start date."),
     end_date: optionalDate("Enter the end date."),
   })

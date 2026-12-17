@@ -7,7 +7,7 @@ each role may do (archiving needs ``marketing:archive``) and which campaigns an 
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Request, status
 from sqlalchemy.orm import Session
 
 from app.core.auth.principal import Principal
@@ -15,7 +15,14 @@ from app.core.auth.rbac import Permission
 from app.core.db import get_db_session
 from app.core.errors import problem_responses
 from app.modules.identity.api import require_any_permission
-from app.modules.marketing import consent_check, report_service, rules, service
+from app.modules.marketing import (
+    consent_check,
+    report_service,
+    rules,
+    sending_service,
+    service,
+    settings_service,
+)
 from app.modules.marketing.models import Campaign
 from app.modules.marketing.schemas import (
     CampaignCreate,
@@ -33,6 +40,8 @@ from app.modules.marketing.schemas import (
     ChannelRead,
     ConsentCheck,
     ConsentCheckPerson,
+    MarketingSettingsRead,
+    MarketingSettingsUpdate,
 )
 
 router = APIRouter(prefix="/marketing", tags=["marketing"])
@@ -40,6 +49,9 @@ Db = Annotated[Session, Depends(get_db_session)]
 Reader = Annotated[Principal, Depends(require_any_permission(Permission.MARKETING_READ))]
 Writer = Annotated[Principal, Depends(require_any_permission(Permission.MARKETING_WRITE))]
 Approver = Annotated[Principal, Depends(require_any_permission(Permission.MARKETING_APPROVE))]
+SettingsAdmin = Annotated[
+    Principal, Depends(require_any_permission(Permission.MARKETING_SETTINGS_MANAGE))
+]
 
 
 def _read(
@@ -198,10 +210,19 @@ def update_campaign(
     responses=problem_responses(403, 404, 409, 422),
 )
 def change_status(
-    campaign_id: uuid.UUID, body: CampaignStatusChange, principal: Writer, session: Db
+    campaign_id: uuid.UUID,
+    body: CampaignStatusChange,
+    principal: Writer,
+    session: Db,
+    request: Request,
 ) -> CampaignRead:
-    item = service.change_status(
-        session, principal, campaign_id, version=body.version, status=body.status
+    item, _started = sending_service.change_status(
+        session,
+        principal,
+        campaign_id,
+        version=body.version,
+        status=body.status,
+        settings=request.app.state.settings,
     )
     session.commit()
     return _one(session, principal, item)
@@ -253,8 +274,11 @@ def reject_campaign(
     summary="One campaign's figures (numbers only)",
     responses=problem_responses(403, 404),
 )
-def campaign_report(campaign_id: uuid.UUID, principal: Writer, session: Db) -> CampaignReport:
+def campaign_report(
+    campaign_id: uuid.UUID, principal: Writer, session: Db, request: Request
+) -> CampaignReport:
     item, figures = report_service.campaign_report(session, principal, campaign_id)
+    problem = sending_service.sending_problem(request.app.state.settings)
     return CampaignReport(
         campaign_id=item.id,
         name=item.name,
@@ -274,6 +298,8 @@ def campaign_report(campaign_id: uuid.UUID, principal: Writer, session: Db) -> C
         messages=figures.message_status,
         outcomes=figures.outcomes,
         rates=figures.rates,
+        sending_available=problem is None,
+        sending_note=problem,
     )
 
 
@@ -352,3 +378,28 @@ def message_preview(
         session, principal, campaign_id, contact_id
     )
     return CampaignMessagePreview(subject=subject, body=body, missing=missing, frozen=frozen)
+
+
+@router.get(
+    "/settings",
+    summary="The organisation's marketing settings (postal address)",
+    responses=problem_responses(401, 403),
+)
+def marketing_settings(principal: Writer, session: Db) -> MarketingSettingsRead:
+    address, version = settings_service.get_settings(session, principal)
+    return MarketingSettingsRead(postal_address=address, version=version)
+
+
+@router.put(
+    "/settings",
+    summary="Save the postal address printed in every marketing e-mail (administrators)",
+    responses=problem_responses(401, 403, 409, 422),
+)
+def update_marketing_settings(
+    data: MarketingSettingsUpdate, principal: SettingsAdmin, session: Db
+) -> MarketingSettingsRead:
+    address, version = settings_service.update_settings(
+        session, principal, postal_address=data.postal_address, version=data.version
+    )
+    session.commit()
+    return MarketingSettingsRead(postal_address=address, version=version)

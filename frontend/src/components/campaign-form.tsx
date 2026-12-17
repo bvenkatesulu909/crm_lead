@@ -18,6 +18,7 @@ import {
  * checks every rule again. A typed value is kept when the server refuses the form.
  */
 export type SegmentOption = { id: string; name: string };
+export type TemplateOption = { id: string; name: string };
 
 export function CampaignForm({
   action,
@@ -25,6 +26,7 @@ export function CampaignForm({
   campaign,
   channels,
   segments,
+  templates,
   cancelHref,
   submitLabel,
 }: {
@@ -35,6 +37,8 @@ export function CampaignForm({
   channels: CampaignChannel[];
   /** The live segments a campaign may be given as its audience. */
   segments: SegmentOption[];
+  /** The active e-mail templates a campaign may be given. */
+  templates: TemplateOption[];
   cancelHref: string;
   submitLabel: string;
 }) {
@@ -88,6 +92,17 @@ export function CampaignForm({
             )}
           </DialogField>
           {channelLocked && <input type="hidden" name="segment_id" value={campaign?.segment_id ?? ""} />}
+        </div>
+        <div className="sm:col-span-2">
+          <DialogField id="campaign-template" label="E-mail template" error={e.template_id} hint={channelLocked ? "The template can only change while the campaign is a draft or scheduled." : templates.length === 0 ? "There are no active templates yet. Create one under E-mail templates." : "The wording of the e-mail. Required before the campaign can be sent for approval, when it is copied."}>
+            {(p) => (
+              <select name="template_id" disabled={channelLocked} defaultValue={text("template_id", campaign?.template_id)} {...p}>
+                <option value="">No template yet</option>
+                {templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </select>
+            )}
+          </DialogField>
+          {channelLocked && <input type="hidden" name="template_id" value={campaign?.template_id ?? ""} />}
         </div>
         <DialogField id="campaign-start" label="Start date" optional error={e.start_date} hint="Needed before the campaign can be scheduled.">
           {(p) => <input type="date" name="start_date" defaultValue={text("start_date", campaign?.start_date)} {...p} />}

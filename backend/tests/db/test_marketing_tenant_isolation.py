@@ -36,6 +36,18 @@ def waiting(api: Any, auth: Any, who: str) -> dict[str, Any]:
                 "version": item["version"],
                 "start_date": "2026-12-30",
                 "segment_id": audience["id"],
+                "template_id": ok(
+                    api.post(
+                        "/api/v1/communications/templates",
+                        json={
+                            "name": f"Offer {uuid.uuid4().hex[:8]}",
+                            "subject": "Hi",
+                            "body": "Hello.",
+                        },
+                        headers=auth(who),
+                    ),
+                    201,
+                )["id"],
             },
             headers=auth(who),
         )

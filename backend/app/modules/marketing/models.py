@@ -8,6 +8,7 @@ from typing import Any
 from sqlalchemy import (
     CheckConstraint,
     Date,
+    ForeignKey,
     ForeignKeyConstraint,
     Index,
     String,
@@ -165,3 +166,27 @@ class Segment(UUIDPrimaryKeyMixin, TenantOwnedMixin, TimestampMixin, VersionedMi
     conditions: Mapped[dict[str, Any]] = mapped_column(JSONB)
     created_by: Mapped[uuid.UUID] = mapped_column(Uuid)
     archived_at: Mapped[datetime | None] = mapped_column(default=None)
+
+
+class MarketingSettings(VersionedMixin, Base):
+    """The organisation's marketing settings (Sprint 4): today only the postal address that every
+    marketing e-mail carries in its footer. No row means no address yet, so nothing can be sent."""
+
+    __tablename__ = "marketing_settings"
+    __table_args__ = (
+        CheckConstraint(
+            "char_length(postal_address) BETWEEN 10 AND 500", name="postal_address_length"
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "updated_by_user_id"],
+            ["users.tenant_id", "users.id"],
+            ondelete="RESTRICT",
+        ),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("tenants.id", ondelete="RESTRICT"), primary_key=True
+    )
+    postal_address: Mapped[str] = mapped_column(Text)
+    updated_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, default=None)
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())

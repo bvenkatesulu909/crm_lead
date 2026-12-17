@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { CampaignForm } from "@/components/campaign-form";
 import { Card, ErrorAlert, Forbidden, PageHeader } from "@/components/ui";
 import { toErrorInfo } from "@/lib/api-error";
+import type { EmailTemplate } from "@/lib/api-types";
 import { initialFormState } from "@/lib/form-state";
 import type { CampaignSummary } from "@/lib/marketing";
 import type { SegmentPage } from "@/lib/segments";
@@ -18,10 +19,12 @@ export default async function NewCampaignPage() {
   if (!canWriteMarketing(me)) return <Forbidden />;
   let summary: CampaignSummary;
   let segments: SegmentPage;
+  let templates: EmailTemplate[];
   try {
-    [summary, segments] = await Promise.all([
+    [summary, segments, templates] = await Promise.all([
       apiFetch<CampaignSummary>("/marketing/summary"),
       apiFetch<SegmentPage>("/marketing/segments?limit=100"),
+      apiFetch<EmailTemplate[]>("/communications/templates"),
     ]);
   } catch (error) {
     return (
@@ -43,6 +46,7 @@ export default async function NewCampaignPage() {
           initialState={initialFormState}
           channels={summary.channels}
           segments={segments.items.map((s) => ({ id: s.id, name: s.name }))}
+          templates={templates.map((t) => ({ id: t.id, name: t.name }))}
           cancelHref="/marketing/campaigns"
           submitLabel="Create draft"
         />

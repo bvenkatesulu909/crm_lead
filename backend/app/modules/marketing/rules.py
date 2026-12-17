@@ -118,3 +118,25 @@ def can_move(current: str, target: str) -> bool:
 
 def is_visible_to_agent(status: str) -> bool:
     return status in AGENT_VISIBLE_STATUSES
+
+
+ADDRESS_MIN = 10
+ADDRESS_MAX = 500
+
+
+def clean_postal_address(value: str) -> str:
+    """The sender's postal address as it will print in every footer: lines joined with commas,
+    no hidden characters, no web or e-mail address (a footer link must be the unsubscribe link)."""
+    _no_hidden_characters(value)
+    lines = [_SPACES.sub(" ", line).strip() for line in value.splitlines()]
+    text = ", ".join(line for line in lines if line)
+    if not ADDRESS_MIN <= len(text) <= ADDRESS_MAX:
+        raise InvalidCampaignError(
+            f"The postal address must be {ADDRESS_MIN} to {ADDRESS_MAX} characters."
+        )
+    lowered = text.lower()
+    if "://" in lowered or "www." in lowered or "@" in text:
+        raise InvalidCampaignError("Write a street address, not a web or e-mail address.")
+    if not any(ch.isdigit() for ch in text) or not any(ch.isalpha() for ch in text):
+        raise InvalidCampaignError("A postal address has a street or building and a number.")
+    return text

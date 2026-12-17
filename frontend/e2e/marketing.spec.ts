@@ -6,7 +6,13 @@ import {
   type Page,
 } from "@playwright/test";
 
-import { USERS, login, requireCredentials, uniqueName } from "./helpers";
+import {
+  USERS,
+  login,
+  newTemplate,
+  requireCredentials,
+  uniqueName,
+} from "./helpers";
 
 /**
  * Marketing campaigns (Sprint 1), end to end.
@@ -51,7 +57,11 @@ const step = (page: Page, label: string) =>
 
 /** Confirms a button of the approval panel (the trigger and the dialog's button share the label). */
 const decide = (page: Page, label: string) =>
-  confirmIn(page, page.getByRole("region", { name: "Approval decision" }), label);
+  confirmIn(
+    page,
+    page.getByRole("region", { name: "Approval decision" }),
+    label,
+  );
 
 test("a manager runs a campaign from draft to completed and an admin archives it", async ({
   browser,
@@ -72,6 +82,10 @@ test("a manager runs a campaign from draft to completed and an admin archives it
   await expect(manager.getByRole("status")).toContainText(
     "The segment was saved.",
   );
+
+  // The words are copied when the campaign is sent for approval, so it needs a template then.
+  const template = uniqueName("E2E wording ");
+  await newTemplate(manager, template);
 
   // 1. The form checks what it can before sending, and the API refuses what it must.
   await manager.goto("/marketing");
@@ -103,6 +117,7 @@ test("a manager runs a campaign from draft to completed and an admin archives it
     .getByLabel(/Description/)
     .fill("Festive offer.\n<script>alert(1)</script>");
   await manager.getByLabel(/Audience/).selectOption({ label: audience });
+  await manager.getByLabel(/E-mail template/).selectOption({ label: template });
   await manager.getByRole("button", { name: "Create draft" }).click();
   await expect(manager.getByRole("status")).toContainText(
     "The campaign was created as a draft.",

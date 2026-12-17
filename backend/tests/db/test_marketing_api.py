@@ -50,6 +50,20 @@ def _ready_for_approval(api: Any, auth: Any, item: dict[str, Any]) -> dict[str, 
             201,
         )
         changes["segment_id"] = segment["id"]
+    if item.get("template_id") is None:
+        # The words are frozen when a campaign is sent for approval, so a template is required.
+        changes["template_id"] = ok(
+            api.post(
+                "/api/v1/communications/templates",
+                json={
+                    "name": f"Offer {uuid.uuid4().hex[:8]}",
+                    "subject": "Hello {{recipient.first_name}}",
+                    "body": "A short offer.",
+                },
+                headers=auth("alpha.manager"),
+            ),
+            201,
+        )["id"]
     if not changes:
         return item
     body: dict[str, Any] = ok(

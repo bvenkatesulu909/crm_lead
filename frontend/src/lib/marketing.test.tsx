@@ -86,6 +86,9 @@ function campaign(changes: Partial<Campaign> = {}): Campaign {
     segment_id: null,
     segment_name: null,
     segment_archived: false,
+    template_id: null,
+    template_name: null,
+    template_inactive: false,
     version: 4,
     created_at: "2026-11-01T09:00:00Z",
     updated_at: "2026-11-02T09:00:00Z",
@@ -130,9 +133,13 @@ function apiError(status: number, code: string) {
 /** Answers the API paths a campaign page asks for. */
 function serve(routes: Record<string, unknown>) {
   apiFetch.mockImplementation(async (path: string) => {
-    const key = Object.keys(routes).find((k) => path.startsWith(k));
+    const all: Record<string, unknown> = {
+      "/communications/templates": [],
+      ...routes,
+    };
+    const key = Object.keys(all).find((k) => path.startsWith(k));
     if (key === undefined) throw new Error(`unexpected API call ${path}`);
-    const value = routes[key];
+    const value = all[key];
     if (value instanceof Error) throw value;
     return value;
   });
@@ -268,6 +275,7 @@ describe("the campaign form rules", () => {
     description: "",
     channel: "email",
     segment_id: "",
+    template_id: "",
     start_date: "",
     end_date: "",
   };
@@ -279,6 +287,7 @@ describe("the campaign form rules", () => {
       description: null,
       channel: "email",
       segment_id: null,
+      template_id: null,
       start_date: null,
       end_date: null,
     });
@@ -343,6 +352,7 @@ describe("createCampaign", () => {
       start_date: "2026-11-01",
       end_date: null,
       segment_id: null,
+      template_id: null,
     });
   });
 
@@ -388,7 +398,7 @@ describe("updateCampaign", () => {
       name: "Renamed",
       channel: "email",
       start_date: "2026-11-01",
-      clear: ["description", "end_date", "segment_id"],
+      clear: ["description", "end_date", "segment_id", "template_id"],
     });
   });
 
@@ -625,6 +635,7 @@ describe("CampaignForm", () => {
   it("offers only e-mail now and shows the planned channels as coming soon", () => {
     render(
       <CampaignForm
+        templates={[]}
         action={async (s) => s}
         initialState={initialFormState}
         channels={CHANNELS}
@@ -664,6 +675,7 @@ describe("CampaignForm", () => {
     };
     render(
       <CampaignForm
+        templates={[]}
         action={async () => refused}
         initialState={initialFormState}
         channels={CHANNELS}
@@ -683,6 +695,7 @@ describe("CampaignForm", () => {
   it("locks the channel once the campaign is running", () => {
     render(
       <CampaignForm
+        templates={[]}
         action={async (s) => s}
         initialState={initialFormState}
         campaign={campaign({ status: "active" })}
@@ -703,6 +716,7 @@ describe("CampaignForm", () => {
   it("lets a draft change its channel", () => {
     render(
       <CampaignForm
+        templates={[]}
         action={async (s) => s}
         initialState={initialFormState}
         campaign={campaign()}

@@ -32,6 +32,7 @@ const FIELDS = [
   "description",
   "channel",
   "segment_id",
+  "template_id",
   "start_date",
   "end_date",
 ] as const;
@@ -87,9 +88,15 @@ export async function updateCampaign(
       fieldErrors: campaignErrors(parsed.error),
       error: null,
     };
-  // An emptied optional field means "clear it"; the API only clears these four.
+  // An emptied optional field means "clear it"; the API only clears these five.
   const clear = (
-    ["description", "start_date", "end_date", "segment_id"] as const
+    [
+      "description",
+      "start_date",
+      "end_date",
+      "segment_id",
+      "template_id",
+    ] as const
   ).filter((f) => parsed.data[f] === null);
   try {
     await apiFetch(path, {
@@ -99,6 +106,7 @@ export async function updateCampaign(
         name: parsed.data.name,
         channel: parsed.data.channel,
         segment_id: parsed.data.segment_id ?? undefined,
+        template_id: parsed.data.template_id ?? undefined,
         description: parsed.data.description ?? undefined,
         start_date: parsed.data.start_date ?? undefined,
         end_date: parsed.data.end_date ?? undefined,

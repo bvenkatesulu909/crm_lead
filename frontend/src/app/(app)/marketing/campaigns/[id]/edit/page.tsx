@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { CampaignForm } from "@/components/campaign-form";
 import { Card, Forbidden, PageHeader } from "@/components/ui";
 import { ApiError } from "@/lib/api-error";
+import type { EmailTemplate } from "@/lib/api-types";
 import { initialFormState } from "@/lib/form-state";
 import {
   isEditable,
@@ -31,11 +32,13 @@ export default async function EditCampaignPage({
   let campaign: Campaign;
   let summary: CampaignSummary;
   let segments: SegmentPage;
+  let templates: EmailTemplate[];
   try {
-    [campaign, summary, segments] = await Promise.all([
+    [campaign, summary, segments, templates] = await Promise.all([
       apiFetch<Campaign>(`/marketing/campaigns/${id}`),
       apiFetch<CampaignSummary>("/marketing/summary"),
       apiFetch<SegmentPage>("/marketing/segments?limit=100"),
+      apiFetch<EmailTemplate[]>("/communications/templates"),
     ]);
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) notFound();
@@ -65,6 +68,16 @@ export default async function EditCampaignPage({
       id: campaign.segment_id,
       name: `${campaign.segment_name ?? "Segment"} (archived)`,
     });
+  const templateOptions = templates.map((t) => ({ id: t.id, name: t.name }));
+  // The same for a template that was deactivated after it was attached.
+  if (
+    campaign.template_id &&
+    !templateOptions.some((o) => o.id === campaign.template_id)
+  )
+    templateOptions.push({
+      id: campaign.template_id,
+      name: `${campaign.template_name ?? "Template"} (inactive)`,
+    });
   return (
     <>
       <PageHeader title="Edit campaign" description={campaign.name} />
@@ -75,6 +88,7 @@ export default async function EditCampaignPage({
           campaign={campaign}
           channels={summary.channels}
           segments={options}
+          templates={templateOptions}
           cancelHref={`/marketing/campaigns/${campaign.id}`}
           submitLabel="Save changes"
         />

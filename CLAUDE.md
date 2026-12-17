@@ -796,6 +796,34 @@ Full inventory and the plan for the remaining work: [docs/gap-analysis.md](docs/
   "All campaigns" total and templates link on the dashboard, a preview on the template page. No backend change; API gaps
   are listed in `docs/marketing.md` ("MKT-401"). 
   Test results (run 2026-12-15): Vitest 1480 passed (72 files); typecheck, ESLint and Prettier (changed files) clean; `next build --webpack` passed; Playwright `campaign-audience`, `marketing`, `campaign-segments`, `segments` and `communications` 10 passed against the built app (the development web server ran out of memory on this PC). Not run: the whole Playwright suite, the backend tests (no backend change), a look at the styled pages (a webpack build in a worktree has no Tailwind). MKT-402 is not defined.
+- **Marketing Sprint 4, step 1 (2026-12-15, same branch)** - owner chose option A (sending to the local Mailpit inbox only,
+  refused on the GCP server; no lead attribution, no real provider). This step sends nothing: table `marketing_settings`
+  (migration 0096, forced RLS) with the organisation's postal address, `GET`/`PUT /api/v1/marketing/settings`
+  (managers read, tenant administrators change; new permission `marketing:settings:manage`), the campaign preview prints it,
+  a template is now **required** to send a campaign for approval (422 `invalid_campaign`), the sender-address screen and a
+  required-template wording in the campaign form. See `docs/marketing.md` ("Sprint 4, step 1"). Test results (run 2026-12-15): backend - new `test_marketing_settings.py` 31 passed; the other marketing database tests, the security matrix, the RLS guard, migrations, API contract and role tests passed (two old tests updated for the new rules); the non-database suite 3589 passed, 1 failed (`test_roles_are_replaced_not_added`, which needs a live Keycloak admin login and fails the same way on the main checkout); 8 of 9 deliberate breaks of the new rules were caught - the survivor (another organisation's row) is also stopped by row-level security, and breaking the router's permission alone is not noticed because the service refuses the same people (both together are caught); ruff, mypy and import-linter clean. Web - Vitest 1494 passed (14 new), typecheck, ESLint, Prettier and `next build --webpack` clean; Playwright `marketing-settings`, `marketing`, `campaign-segments`, `campaign-audience` all passed against the built app (several needed a rerun on their own after the PC ran out of memory). Not run: the whole backend and Playwright suites, a look at the styled page. Development database migrated to 0096.
+- **Marketing Sprint 4, steps 2-4 (2026-12-15, same branch)** - owner said to build everything left in scope A. "Start now" on an
+  approved campaign now queues one stored message per reachable person (segment contacts become members, everyone re-checked,
+  the others skipped with a reason; refused if nobody can be mailed or there is no sender address) and the worker job
+  `marketing.send_batch` sends them **to the local Mailpit inbox only**: switch `CRM_MARKETING_LOCAL_SENDING` (off by default,
+  refused in production, also needs a local mail server and the unsubscribe key; with it off "Start now" is the old status
+  move and nothing is queued or sent), India-time quiet hours, hourly/daily limits, batches, a last consent check per person,
+  footer with the sender address and unsubscribe link + one-click headers, pause/resume, early finish never sends the rest,
+  a step that gives up pauses the campaign. The campaign page has a **Sending and results** card; the report API gained
+  `sending_available` / `sending_note`. See `docs/marketing.md` ("Sprint 4, steps 2 to 4"). No lead attribution, no real provider.
+  Tests (run 2026-12-15): backend `test_marketing_sending.py` 20 passed; the 229 existing marketing database tests passed after
+  the new rules (before the report fields were added), and the report, security matrix, settings, API contract and RLS guard
+  files passed again afterwards (RLS guard alone: 7); ruff, mypy (app, tests), import-linter clean; OpenAPI exported;
+  9 deliberate breaks of the new protections all caught (one first looked missed because that break was equivalent code, and
+  was redone properly). Web: whole Vitest 1502 passed (8 new in `campaign-results.test.tsx`), typecheck and ESLint on the
+  changed files clean. The Playwright journey `e2e/marketing-sending.spec.ts` needs `E2E_MARKETING_SENDING=1`.
+  **Browser journey run (2026-12-16, after Docker Desktop was started and the web build passed with `next build --webpack`):**
+  `marketing-sending.spec.ts` passed twice, with `marketing.spec.ts` (4 tests) - a real e-mail reached the local Mailpit inbox with the
+  footer address, the unsubscribe link and both one-click headers. It found a real fault, fixed with a failing test first: the long
+  `List-Unsubscribe` header was wrapped as a MIME encoded word (`app/core/mail.py` now uses a 998-character line limit). The spec's
+  segment count was relaxed to "at least one" (the dev data holds other Dutch contacts) and the worker is given the unsubscribe key
+  (without it the worker correctly paused the campaign). Mail tests 56 passed (sending 20, quote e-mails, mail core 21 incl. the new one);
+  ruff, mypy clean. Not run: the whole backend and Playwright suites, a look at the styled page.
 - **Roadmap for Marketing and the ERP connection (2026-11-28, proposed, documents only):** [docs/roadmap-marketing-erp.md](docs/roadmap-marketing-erp.md) - Marketing MK0-MK8, integrations foundation IN0-IN4, ERP ERP0-ERP8; the ERP itself is not to be built until the owner approves (owner, 2026-11-28). Marketing requirements (2026-11-29, draft, documents only): [docs/marketing-requirements.md](docs/marketing-requirements.md) - 15 modules in three releases (R1 e-mail = MK0-MK8, R2 landing pages / forms / attribution, R3 SMS / WhatsApp / journeys), user stories, FR/NFR, ER diagram, API catalogue, workflows, acceptance criteria, 10 owner questions; no code until approved.
 - **Request limits at the front door (2026-12-04, branch `feat/edge-rate-limits`)** - approved by the owner; see
   `docs/edge-rate-limits.md` (amends ADR 0021). The one-server proxy is built from `deploy/one-host/caddy/Dockerfile`

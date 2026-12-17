@@ -13,6 +13,7 @@ import logging
 import smtplib
 import ssl
 from dataclasses import dataclass, field
+from email import policy
 from email.message import EmailMessage
 from email.utils import make_msgid
 from typing import Protocol
@@ -57,7 +58,10 @@ def build_message(mail: Mail, sender: str) -> EmailMessage:
     header injection through names, subjects or addresses."""
     if not mail.to:
         raise MailRejectedError("no recipient")
-    message = EmailMessage()
+    # 998 is the hard limit of RFC 5322. With the default 78 a long value without spaces, such
+    # as a signed unsubscribe link, would be wrapped as a MIME "encoded word", which mail
+    # programs do not decode in List-Unsubscribe - the one-click button would not work.
+    message = EmailMessage(policy=policy.default.clone(max_line_length=998))
     message["From"] = sender
     message["To"] = ", ".join(mail.to)
     message["Subject"] = mail.subject

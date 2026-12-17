@@ -115,10 +115,10 @@ def test_an_inactive_template_cannot_be_submitted(api: Any, auth: Any) -> None:
     assert code_of(response) == (422, "template_not_available")
 
 
-def test_a_template_stays_optional(api: Any, auth: Any) -> None:
+def test_a_template_is_required_to_send_for_approval(api: Any, auth: Any) -> None:
+    # Since Sprint 4 the words are always frozen at this step (older campaigns may have none).
     item = campaign(api, auth)
-    sent = ok(act(api, auth, item, "submit", "alpha.manager"))
-    assert code_of(preview(api, auth, sent)) == (422, "campaign_has_no_message")
+    assert code_of(act(api, auth, item, "submit", "alpha.manager")) == (422, "invalid_campaign")
 
 
 def test_preview_for_a_contact(api: Any, auth: Any) -> None:

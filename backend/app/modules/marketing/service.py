@@ -22,7 +22,7 @@ from app.modules.accounts import api as accounts_api
 from app.modules.communications import api as communications_api
 from app.modules.contacts import api as contacts_api
 from app.modules.identity import api as identity_api
-from app.modules.marketing import repository, rules, sending_rules
+from app.modules.marketing import repository, rules, sending_rules, settings_service
 from app.modules.marketing.models import Campaign
 
 ENTITY = "campaign"
@@ -447,12 +447,15 @@ def submit_campaign(
     if item.segment_id is None:
         raise InvalidCampaignError("Choose an audience before sending the campaign for approval.")
     _check_segment(session, tenant_id, item.segment_id)
-    words = None
-    if item.template_id is not None:
-        words = communications_api.template_text(session, tenant_id, item.template_id)
-        if words is None:
-            raise TemplateNotAvailableError
-    item.message_subject, item.message_body = words or (None, None)
+    if item.template_id is None:
+        # The words are frozen here, so without a template there is nothing to approve.
+        raise InvalidCampaignError(
+            "Choose an e-mail template before sending the campaign for approval."
+        )
+    words = communications_api.template_text(session, tenant_id, item.template_id)
+    if words is None:
+        raise TemplateNotAvailableError
+    item.message_subject, item.message_body = words
     item.status = "pending_approval"
     item.submitted_by, item.submitted_at = principal.user_id, datetime.now(UTC)
     item.approved_by = item.approved_at = None
@@ -467,7 +470,7 @@ def submit_campaign(
         entity_id=item.id,
         changes={
             "status": {"old": "draft", "new": "pending_approval"},
-            "message_frozen": words is not None,
+            "message_frozen": True,
         },
     )
     return item
@@ -598,5 +601,6 @@ def message_preview(
             ),
         }
     subject, body, missing = communications_api.fill_message(*words, values)
-    body = sending_rules.with_footer(body, PREVIEW_ADDRESS, PREVIEW_UNSUBSCRIBE)
+    address = settings_service.postal_address(session, tenant_id) or PREVIEW_ADDRESS
+    body = sending_rules.with_footer(body, address, PREVIEW_UNSUBSCRIBE)
     return subject, body, missing, frozen

@@ -191,6 +191,9 @@ class CampaignReport(BaseModel):
     messages: dict[str, int]
     outcomes: dict[str, int]
     rates: dict[str, float | None]
+    # Whether this server would e-mail the campaign (the local-test switch), and if not, why.
+    sending_available: bool
+    sending_note: str | None
 
 
 class CampaignReportRow(BaseModel):
@@ -209,6 +212,19 @@ class CampaignReportPage(BaseModel):
     total: int
     limit: int
     offset: int
+
+
+class MarketingSettingsRead(BaseModel):
+    # None while no administrator has saved an address; version 0 then.
+    postal_address: str | None
+    version: int
+
+
+class MarketingSettingsUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    postal_address: str = Field(min_length=1, max_length=2000)
+    version: int = Field(ge=0)
 
 
 class CampaignMessagePreview(BaseModel):

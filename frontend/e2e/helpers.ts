@@ -69,3 +69,17 @@ export async function chooseAccount(page: Page, field: string, name: string) {
 export function uniqueName(prefix: string) {
   return `${prefix}${Date.now().toString(36).toUpperCase()}`;
 }
+
+/** Makes a small e-mail template as the signed-in manager; a campaign needs one to be sent for approval. */
+export async function newTemplate(page: Page, name: string) {
+  await page.goto("/communications/templates/new");
+  await page.getByLabel("Name").fill(name);
+  await page.getByLabel("Subject").fill("Hello from {{organisation.name}}");
+  await page
+    .getByLabel("Text")
+    .fill("Dear {{recipient.first_name}}, this is a test.");
+  await page.getByRole("button", { name: /save|create/i }).click();
+  await expect(page.getByRole("status")).toContainText(
+    "The template was created.",
+  );
+}

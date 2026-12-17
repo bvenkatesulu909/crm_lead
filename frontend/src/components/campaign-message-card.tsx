@@ -50,7 +50,7 @@ export function CampaignMessageCard({
       ) : (
         <p className="text-sm text-slate-600">
           No template chosen.
-          {campaign.status === "draft" && " The campaign can still be sent for approval, but the approver then has no wording to read."}
+          {campaign.status === "draft" && " Choose one before the campaign can be sent for approval: its wording is copied then."}
         </p>
       )}
     </Card>

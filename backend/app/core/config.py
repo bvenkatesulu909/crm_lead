@@ -256,6 +256,17 @@ class Settings(BaseSettings):
     marketing_daily_limit: int = Field(default=1_000, ge=1, le=1_000_000)
     marketing_quiet_start_hour: int = Field(default=21, ge=0, le=23)
     marketing_quiet_end_hour: int = Field(default=8, ge=0, le=23)
+    # Sprint 4 (owner's option A): a campaign may be started only when this is ON, and then it is
+    # mailed to the LOCAL test inbox only (the mail server must be this PC). Off by default and
+    # refused in production, so the real server (real mail provider) can never send a campaign.
+    marketing_local_sending: bool = False
+    # How many messages one sending step handles, and how long the worker waits between steps.
+    marketing_batch_size: int = Field(default=50, ge=1, le=1_000)
+    marketing_batch_pause_seconds: int = Field(default=30, ge=1, le=3_600)
+    # The most people one campaign may start with (a local test, not a mass mailing).
+    marketing_max_recipients: int = Field(default=2_000, ge=1, le=100_000)
+    # The public address of the API, for the one-click unsubscribe header in campaign mail.
+    api_public_url: str = "http://127.0.0.1:8000/api/v1"
 
     # UPI payments through Razorpay payment links (ADR 0031). ``off`` (the default) means no
     # provider: links can't be created and the webhook refuses everything. ``fake`` runs the whole
@@ -453,6 +464,11 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _public_chat_is_safe(self) -> "Settings":
+        if self.environment == "production" and self.marketing_local_sending:
+            raise ValueError(
+                "Local test sending of campaigns (marketing_local_sending) "
+                "can't be used in production."
+            )
         if self.environment == "production" and self.public_chat_provider == "fake":
             raise ValueError("The fake public chat provider can't be used in production.")
         if self.environment == "production" and self.voice_provider == "fake":

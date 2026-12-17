@@ -367,5 +367,62 @@ export type ConsentCheck = {
 
 /** The part of the campaign's figures this screen uses. */
 export type CampaignFigures = {
-  members: { total: number; by_status: Partial<Record<MemberStatus, number>> };
+  members: {
+    total: number;
+    by_status: Partial<Record<MemberStatus, number>>;
+    skip_reasons?: Record<string, number>;
+  };
+  /** Messages by status (queued, sent, failed, ...). */
+  messages?: Record<string, number>;
+  /** Whether this server would e-mail the campaign, and if not, why (plain words). */
+  sending_available?: boolean;
+  sending_note?: string | null;
+};
+
+/** What each message status means to a person reading the results. */
+export const MESSAGE_STATUS_LABELS: Record<string, string> = {
+  queued: "Waiting to be sent",
+  sending: "Being sent",
+  sent: "Sent",
+  delivered: "Delivered",
+  bounced: "Bounced",
+  failed: "Not sent (failed)",
+  suppressed: "Left out at the last check",
+};
+
+/** Why a person in the audience got no message. */
+export const SKIP_REASON_LABELS: Record<string, string> = {
+  no_email: "No e-mail address",
+  consent_unknown: "No consent on record",
+  consent_withdrawn: "Said no or unsubscribed",
+  bounced: "Address bounced",
+};
+
+/** The message rows worth showing, in the order a person expects, with counts above zero only. */
+export function messageRows(
+  messages: Record<string, number> | undefined,
+): { status: string; label: string; count: number }[] {
+  const order = [
+    "queued",
+    "sending",
+    "sent",
+    "delivered",
+    "bounced",
+    "failed",
+    "suppressed",
+  ];
+  const found = messages ?? {};
+  return order
+    .filter((status) => (found[status] ?? 0) > 0)
+    .map((status) => ({
+      status,
+      label: MESSAGE_STATUS_LABELS[status] ?? status,
+      count: found[status],
+    }));
+}
+
+/** The organisation's marketing settings: the postal address in every footer (none saved = null). */
+export type MarketingSettings = {
+  postal_address: string | null;
+  version: number;
 };

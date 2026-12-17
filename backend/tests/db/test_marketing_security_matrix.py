@@ -65,6 +65,8 @@ TABLE: list[tuple[str, str, set[str]]] = [
     ("PATCH", "/segments/{id}", WRITE),
     ("POST", "/segments/{id}/archive", WRITE),
     ("GET", "/segments/{id}/people", WRITE),
+    ("GET", "/settings", WRITE),
+    ("PUT", "/settings", ADMIN),
     ("GET", "/suppressions", ADMIN),
     ("POST", "/suppressions/check", ADMIN),
     ("POST", "/suppressions/{id}/lift", ADMIN),

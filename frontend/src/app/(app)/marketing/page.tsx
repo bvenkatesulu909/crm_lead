@@ -183,6 +183,19 @@ export default async function MarketingPage() {
             </div>
           </Card>
         )}
+        {manager && (
+          <Card className="lg:col-span-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">Sender address</h2>
+                <p className="text-sm text-slate-600">
+                  The postal address printed at the bottom of every marketing e-mail. Nothing can be sent without it.
+                </p>
+              </div>
+              <ButtonLink href="/marketing/settings" variant="secondary">Open sender address</ButtonLink>
+            </div>
+          </Card>
+        )}
         {canManageEmailTemplates(me) && (
           <Card className="lg:col-span-3">
             <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">

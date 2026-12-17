@@ -43,6 +43,7 @@ from app.modules.follow_ups import api as follow_ups_api
 from app.modules.identity.models import Tenant
 from app.modules.knowledge import api as knowledge_api
 from app.modules.lead_agent import api as lead_agent_api
+from app.modules.marketing import api as marketing_api
 from app.modules.notifications import api as notifications_api
 from app.modules.payment_links import api as payment_links_api
 from app.modules.photo_enhancer import api as photo_enhancer_api
@@ -95,6 +96,7 @@ def job_handlers(services: WorkerServices) -> dict[str, JobHandler]:
             services.settings, deal_desk_api.model_for(services.settings)
         ),
         webcheck_api.COMPANY_JOB: webcheck_api.company_job_handler(services.settings),
+        marketing_api.SEND_JOB: marketing_api.send_job_handler(services.settings, services.mailer),
         # Domain events (ADR 0006): every "event.<name>" job goes to its subscribers.
         **dispatcher(
             merge_subscribers(
@@ -227,6 +229,7 @@ def dead_job_handlers() -> dict[str, DeadJobHandler]:
         calls_api.CLIP_JOB_KIND: calls_api.clip_dead_job_handler(),
         photo_enhancer_api.JOB_KIND: photo_enhancer_api.dead_job_handler(),
         research_batches_api.STEP_JOB: research_batches_api.dead_job_handler(),
+        marketing_api.SEND_JOB: marketing_api.send_dead_job_handler(),
     }
 
 

@@ -494,7 +494,11 @@ describe("the message preview", () => {
 
   it("warns a draft without a template", () => {
     render(<CampaignMessageCard campaign={campaign()} preview={null} />);
-    expect(screen.getByText(/has no wording to read/)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /Choose one before the campaign can be sent for approval/,
+      ),
+    ).toBeInTheDocument();
   });
 
   it("appears on the campaign page for a manager, with the audience link", async () => {

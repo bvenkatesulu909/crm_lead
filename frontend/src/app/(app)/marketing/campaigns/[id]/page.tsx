@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 
 import { CampaignActions } from "@/components/campaign-actions";
 import { CampaignApproval } from "@/components/campaign-approval";
+import { CampaignResultsCard } from "@/components/campaign-results-card";
 import { CampaignMessageCard } from "@/components/campaign-message-card";
 import { CampaignStatusBadge } from "@/components/campaign-view";
 import { AudienceSummary } from "@/components/segment-views";
@@ -229,6 +230,7 @@ export default async function CampaignPage({
           </Card>
         )}
         {can.write && <CampaignMessageCard campaign={campaign} preview={preview} />}
+        {can.write && <CampaignResultsCard campaign={campaign} figures={figures} />}
       </div>
     </>
   ); // prettier-ignore

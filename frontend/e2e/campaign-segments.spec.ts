@@ -6,7 +6,13 @@ import {
   type Page,
 } from "@playwright/test";
 
-import { USERS, login, requireCredentials, uniqueName } from "./helpers";
+import {
+  USERS,
+  login,
+  newTemplate,
+  requireCredentials,
+  uniqueName,
+} from "./helpers";
 
 /**
  * Attaching an audience segment to a campaign (Marketing Sprint 2c), end to end.
@@ -51,7 +57,12 @@ async function newSegment(page: Page, name: string) {
   return new URL(page.url()).pathname;
 }
 
-async function newCampaign(page: Page, name: string, audience: string | null) {
+async function newCampaign(
+  page: Page,
+  name: string,
+  audience: string | null,
+  template: string | null = null,
+) {
   await page.goto("/marketing/campaigns/new");
   await page.getByLabel("Name").fill(name);
   // A start date is needed before a campaign can be sent for approval.
@@ -60,6 +71,9 @@ async function newCampaign(page: Page, name: string, audience: string | null) {
     .fill(new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10));
   if (audience)
     await page.getByLabel(/Audience/).selectOption({ label: audience });
+  // The words are copied when the campaign is sent for approval, so it needs a template then.
+  if (template)
+    await page.getByLabel(/E-mail template/).selectOption({ label: template });
   await page.getByRole("button", { name: "Create draft" }).click();
   await expect(page.getByRole("status")).toContainText("created as a draft");
   return new URL(page.url()).pathname;
@@ -77,7 +91,14 @@ test("a manager gives a campaign an audience, and it stays through the campaign'
   const segmentAddress = await newSegment(manager, segmentName);
 
   // 1. A campaign created with the audience shows it, with the numbers.
-  const runningAddress = await newCampaign(manager, running, segmentName);
+  const templateName = uniqueName("E2E wording ");
+  await newTemplate(manager, templateName);
+  const runningAddress = await newCampaign(
+    manager,
+    running,
+    segmentName,
+    templateName,
+  );
   await expect(manager.getByRole("link", { name: segmentName })).toBeVisible();
   await expect(
     manager.getByText("Who this campaign would reach"),
@@ -97,6 +118,12 @@ test("a manager gives a campaign an audience, and it stays through the campaign'
 
   // 3. A draft's audience can be removed again.
   const draftAddress = await newCampaign(manager, draft, segmentName);
+  // Without a template there are no words to approve, so sending it for approval is refused.
+  await confirmStep(manager, actions(manager), "Send for approval");
+  await expect(
+    manager.getByText(/Choose an e-mail template before/).first(),
+  ).toBeVisible();
+  await manager.keyboard.press("Escape");
   await manager.goto(`${draftAddress}/edit`);
   await expect(manager.getByLabel(/Audience/)).toHaveValue(/.+/);
   await manager

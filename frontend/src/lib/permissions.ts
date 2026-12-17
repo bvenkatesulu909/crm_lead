@@ -101,6 +101,9 @@ export const canWriteMarketing = (me: Pick<Me, "permissions">) =>
 export const canArchiveMarketing = (me: Pick<Me, "permissions">) =>
   hasAny(me, "marketing:archive");
 /** Approve or reject a campaign someone else sent for approval (sales managers only). */
+/** The organisation's marketing settings (the sender's postal address): administrators change them. */
+export const canManageMarketingSettings = (me: Pick<Me, "permissions">) =>
+  hasAny(me, "marketing:settings:manage");
 export const canApproveMarketing = (me: Pick<Me, "permissions">) =>
   hasAny(me, "marketing:approve");
 export const canManageBranding = (me: Pick<Me, "permissions">) =>
@@ -398,6 +401,8 @@ export const PERMISSION_LABELS: Record<string, string> = {
     "Approve or reject a marketing campaign that a colleague sent for approval",
   "marketing:archive":
     "Archive and restore marketing campaigns, and manage the e-mail suppression list",
+  "marketing:settings:manage":
+    "Set the postal address printed in every marketing e-mail",
   "custom_agent:manage": "Define custom agents and try them",
   "tenant:user:read": "View your organisation's users",
   "tenant:user:manage": "Manage your organisation's users",

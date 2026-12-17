@@ -94,7 +94,7 @@ export function CampaignForm({
           {channelLocked && <input type="hidden" name="segment_id" value={campaign?.segment_id ?? ""} />}
         </div>
         <div className="sm:col-span-2">
-          <DialogField id="campaign-template" label="E-mail template" optional error={e.template_id} hint={channelLocked ? "The template can only change while the campaign is a draft or scheduled." : templates.length === 0 ? "There are no active templates yet. Create one under E-mail templates." : "The wording of the e-mail. It is copied when the campaign is sent for approval."}>
+          <DialogField id="campaign-template" label="E-mail template" error={e.template_id} hint={channelLocked ? "The template can only change while the campaign is a draft or scheduled." : templates.length === 0 ? "There are no active templates yet. Create one under E-mail templates." : "The wording of the e-mail. Required before the campaign can be sent for approval, when it is copied."}>
             {(p) => (
               <select name="template_id" disabled={channelLocked} defaultValue={text("template_id", campaign?.template_id)} {...p}>
                 <option value="">No template yet</option>
